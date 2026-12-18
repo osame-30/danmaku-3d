@@ -45,6 +45,7 @@ function createStage(){
  let stageLeg=0,arrival=null,secondWind=false,viewPan=null;
  const voice=$('voice'),call=$('callout'),help=$('guide'),hud=$('hud'),menuEl=$('menu');
  const drawPortraits=portraitRig(hud);
+ const menuKeys=mobile?'':'↑ ↓　選択　　 Z / ENTER　決定　　X / Esc　戻る';
  const scoreKey='hoshiwatari.stage1.score.v1';
  const scoreText=n=>String(Math.round(n)).padStart(8,'0');
  const text=(id,x)=>{const node=$(id);if(node.textContent!==x)node.textContent=x};
@@ -730,11 +731,11 @@ function createStage(){
   const fill=chargeFraction(),refill=t-beamAt-beamEnd,left=cooldown-refill;
   const amount=hold?fill:refill<0?clamp(-refill/beamEnd,0,1):clamp(refill/cooldown,0,1);
   $('mana').firstElementChild.style.transform='scaleX('+amount+')';
-  text('spellKey','X　'+(hold?fill===1?'最大チャージ':'溜め　'+floor(fill*100)+'%':refill<0?'照射中':left>0?left.toFixed(1)+' 秒':'マスタースパーク'));
+  text('spellKey',(mobile?'':'X　')+(hold?fill===1?'最大チャージ':'溜め　'+floor(fill*100)+'%':refill<0?'照射中':left>0?left.toFixed(1)+' 秒':'マスタースパーク'));
   text('bearing',locked?'距離  '+length3(P).toFixed(0)+' m　高度  '+max(0,origin[1]+P[1]-lake).toFixed(0)+' m':'自由飛行　T で注目');
   text('pace2',Math.round(airspeed)+' m/s　　C/Q '+(t-blazeAt<blazeDuration?'ブレイジングスター':t-blazeAt<blazeInterval?(blazeInterval-t+blazeAt).toFixed(1)+'秒':'★')+'　 Esc 休止');
   alpha($('danger'),smooth(.63,0,t-game.lastHurt)*.86);
-  const stopped=frozen?'時を止めています　　Space で再開':'';
+  const stopped=frozen?'時を止めています　　G で再開':'';
   text('message',stopped||(noteUntil>t?note:''));
   let titleText='',tag='',sub='',speaker='',words='',hint='',strength=1,marisaFace,reimuFace;
   if(ending){
@@ -743,7 +744,7 @@ function createStage(){
    sub=report;strength=smooth(0,.19,outTime)*smooth(final&&!practice?farewellAt:1.78,final&&!practice?1.6:1.36,outTime);
    if(final&&!practice&&outTime>farewellAt){
     [,speaker,words,marisaFace,reimuFace]=farewell.find(([end])=>outTime<=end)||farewell.at(-1);
-    hint='Enter でスキップ';
+    hint=mobile?'':'Enter でスキップ';
    }
   }else if(age<0){
    tag=section.card?'SPELL CARD':game.road?index?'道中　後半':'STAGE　01':index===1?'MIDBOSS':index===4?'BOSS':'通常弾幕';
@@ -753,15 +754,15 @@ function createStage(){
    if(index===4&&!practice){
     strength*=smooth(3.2,2.6,inTime);
     [,speaker,words,marisaFace,reimuFace]=greeting.find(([end])=>inTime<end)||greeting.at(-1);
-    hint='Enter でスキップ';
+    hint=mobile?'':'Enter でスキップ';
    }
   }else if(game.road){
-   if(!index&&age<7.5)hint='A D　旋回　　E ↓　上下　　W S　前後　　Z 長押し ／ 左クリック　射撃';
-   else if(!index&&age<13.4)hint='Shift　加速　　 X　短押しで即発射・長押しで溜め';
-   else if(!index&&age<19)hint='C ／ Q　ブレイジングスター　　 方向キーで進路を指定';
+   if(!index&&age<7.5)hint=mobile?'スティック　左右・上昇・後退　　　画面をドラッグ　上下左右':'W A S D　前後・旋回　　Space Ctrl　上昇・下降　　Z 長押し ／ 左クリック　射撃';
+   else if(!index&&age<13.4)hint=mobile?'射撃　長押しで連射　　　マスパ　短押しで即発射・長押しで溜め':'Shift　加速　　 X　短押しで即発射・長押しで溜め';
+   else if(!index&&age<19&&!mobile)hint='C ／ Q　ブレイジングスター　　 方向キーで進路を指定';
    else if(!focus)hint='✧　撃破　✧';
   }else if(section.card&&age<3.2)hint='✧　スペル取得に挑戦中';
-  else if(practice)hint='R　この区間をやり直す';
+  else if(practice&&!mobile)hint='R　この区間をやり直す';
   if(invoked||failed)if(hint.includes('挑戦中'))hint='';
   if(t-starAt>=fallTime&&t-starAt<fallTime+2.36){speaker='魔理沙';words='おっ、今のはでかいぞ。';hint=''}
   call.hidden=!titleText||strength<=0;
@@ -806,23 +807,23 @@ function createStage(){
   menuEl.replaceChildren();menuEl.classList.toggle('many',actions.length>6);
   for(const [label,shortcut,fn] of actions){
    const b=document.createElement('button');b.type='button';b.textContent=label;
-   const id=document.createElement('small');id.textContent=shortcut;b.append(id);
+   const id=document.createElement('small');id.textContent=mobile&&/^[A-Z]/.test(shortcut)?'':shortcut;b.append(id);
    b.onclick=fn;menuEl.append(b);
   }
   setMenu([...menuEl.children]);$('controls').hidden=which==='help';
-  $('footerKeys').textContent='↑ ↓　選択　　 Z / ENTER　決定　　X / Esc　戻る';
+  $('footerKeys').textContent=menuKeys;
  }
  function titleMenu(){
   mode='title';game.playing=false;music.silence();homeWorld();background=true;game.travel=game.red=game.eclipse=0;game.gates=2;
   $('cover').hidden=false;$('cover').classList.remove('modal');$('splash').hidden=false;
   $('panel').hidden=hud.hidden=true;$('controls').hidden=false;
-  $('footerKeys').textContent='↑ ↓　選択　　 Z / ENTER　決定　　X / Esc　戻る';
+  $('footerKeys').textContent=menuKeys;
   setMenu([...$('startMenu').children]);
   let record=0;try{record=Number(localStorage.getItem(scoreKey))}catch{}
   text('record',record?'HI SCORE　'+scoreText(record):'');
  }
  function practiceMenu(){
-  show('training','PRACTICE','区間練習','選んだ区間を繰り返せます。R でやり直し。',[
+  show('training','PRACTICE','区間練習','選んだ区間を繰り返せます。'+(mobile?'':'R でやり直し。'),[
    ...route.map((s,i)=>[(i+1).toString().padStart(2,'0')+'　'+s.name,parts[s.zone],()=>start(i,true)]),
    ['タイトルへ','X / Esc',titleMenu]
   ]);
@@ -831,15 +832,20 @@ function createStage(){
   const prev=mode;
   if(prev==='help')return;
   previousMenu=()=>{if(prev==='title')titleMenu();else if(prev==='training')practiceMenu();else if(prev==='pause')pause();else finish(prev==='clear')};
-  show('help','FLIGHT MANUAL','飛行の手引き',`
-   <table><tr><td>A D　／　E ↓</td><td>左右に旋回　／　上昇・下降</td></tr>
-   <tr><td>W S　／　Shift</td><td>接近・離脱　／　加速</td></tr>
+  show('help','FLIGHT MANUAL','飛行の手引き',(mobile?`
+   <table><tr><td>左のスティック</td><td>左右に旋回　／　上で上昇、下で後退</td></tr>
+   <tr><td>画面をドラッグ</td><td>上下左右に動く</td></tr>
+   <tr><td>射撃</td><td>押している間、注目先へ連射</td></tr>
+   <tr><td>マスパ</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr></table>`:`
+   <table><tr><td>W A S D</td><td>接近・左旋回・離脱・右旋回</td></tr>
+   <tr><td>Space　／　Ctrl</td><td>上昇　／　下降</td></tr>
+   <tr><td>← → ↑ ↓　／　Shift</td><td>左右に旋回・上昇・後退　／　加速</td></tr>
    <tr><td>Z　／　左クリック</td><td>注目先へ連射　／　マウスで狙い撃ち</td></tr>
    <tr><td>C ／ Q</td><td>ブレイジングスター　3.5秒間無敵・視点固定・Wで貫通攻撃</td></tr>
    <tr><td>X ／ 中クリック</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr>
    <tr><td>右ドラッグ　／　T</td><td>旋回・視点移動　／　注目の切替</td></tr>
-   <tr><td>Space　／　Esc</td><td>時を止めて飛行　／　一時停止</td></tr>
-   <tr><td>M　／　F</td><td>音の切替　／　全画面</td></tr></table>
+   <tr><td>G　／　Esc</td><td>時を止めて飛行　／　一時停止</td></tr>
+   <tr><td>M　／　F</td><td>音の切替　／　全画面（Ctrl + W でタブが閉じるのを防ぐ）</td></tr></table>`)+`
    <p>自機中央の白い点が当たり判定。かすりで加点。<br>
    マスタースパークは光に触れた弾を消します。<br>
    <b>スペル取得</b>　被弾・マスパなしで時間内に大技を撃破。<br>
@@ -848,7 +854,7 @@ function createStage(){
  function pause(){
   if(mode==='play'){timeStop=frozen}
   show('pause','PAUSE　／　'+parts[section.zone],section.name,
-   '残り '+lives+'　　かすり '+grazes+'　　スペル取得 '+won+'<br>Z ／ 左クリック　射撃　　 X ／ 中クリック　マスパ',[
+   '残り '+lives+'　　かすり '+grazes+'　　スペル取得 '+won+(mobile?'':'<br>Z ／ 左クリック　射撃　　 X ／ 中クリック　マスパ'),[
     ['飛行を続ける','X / Esc',resume],['操作方法','',controls],
     [practice?'この区間をやり直す':bossRun?'霊夢戦をやり直す':'一面の最初から','',()=>start(session,practice)],
     [practice?'区間を選び直す':'タイトルへ','',practice?practiceMenu:titleMenu]
@@ -880,7 +886,7 @@ function createStage(){
   if(audible){startWind();sound('graze')}
   updateWind();audioLabel();tell($('audio').textContent);
  }
- function audioLabel(){text('audio',!audible?'M　消音':music.enabled?'M　音楽・効果音':'M　効果音のみ')}
+ function audioLabel(){text('audio',(mobile?'':'M　')+(!audible?'消音':music.enabled?'音楽・効果音':'効果音のみ'))}
  function skip(){
   if(ending&&index===route.length-1&&!practice){
    if(t-ending>farewellAt)nextSection();return;
@@ -906,10 +912,10 @@ function createStage(){
    if(k==='Escape'){pause();return true}
    if(k==='Enter'){if(!frozen)skip();return true}
    if(k==='KeyR'&&practice){start(session,true);return true}
-   if(k==='Space'){frozen=!frozen;endPointer();hold=null;laserTap=false;if(frozen)music.silence();return true}
+   if(k==='KeyG'){frozen=!frozen;endPointer();hold=null;laserTap=false;if(frozen)music.silence();return true}
    if(k==='KeyT'){if(!frozen)$('lock').click();return true}
    if((k==='KeyK'||k==='KeyX')&&!game.canFire)return true;
-   return !['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyC','KeyZ','KeyX','KeyE','KeyJ','KeyK','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(k);
+   return !['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyC','KeyZ','KeyX','KeyE','KeyJ','KeyK','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','ControlLeft','ControlRight'].includes(k);
   }
   if(k==='ArrowUp'||k==='KeyW'||k==='ArrowDown'||k==='KeyS'){
    document.activeElement?.blur();choose(selected+(k==='ArrowUp'||k==='KeyW'?-1:1));sound('graze',selected);

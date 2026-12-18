@@ -8,6 +8,7 @@ const files=['night.css','night.js','night-art.js','night-music.js','night-patte
 const read=name=>readFileSync(join(from,name),'utf8').replaceAll('\r\n','\n');
 
 let page=read('星渡り-虹星夜行.html');
+if(!page.includes("'ControlLeft'"))throw Error('開発フォルダに、公開版の新しいキー配置（Space 上昇・Ctrl 下降）がまだ入っていません');
 function swap(what,old,next){
  const parts=page.split(old);
  if(parts.length!==2)throw Error(`${what}: ${parts.length-1}か所見つかりました（1か所のはず）`);

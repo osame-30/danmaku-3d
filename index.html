@@ -589,11 +589,13 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 const length3=a=>sqrt(scalar(a,a)),unit=a=>mul(a,1/(length3(a)||1));
 const X=[1,0,0],Y=[0,1,0],Z=[0,0,1];
 const keys=new Set();
+// 主に指で触る端末（スマホ・タブレット）か、マウスとキーボードの PC か
+const mobile=matchMedia('(pointer:coarse)').matches;
 let leveling=true;
 let P,U,V,N,locked,frozen,joined,passKey,drag=null,vel=[0,0,0],bank=0,lift=0;
 let clock=0,t=0,hitAt=-10,grazeAt=-10,hits=0,grazes=0;
 let trial=1,phase=0,phaseStart=0,origin=[0,0,0],leg=null,sideSign=1;
-const tips=['','W で追う　S で誘う','身をかわす相手を追う','螺旋を描いて雲の上へ','すれ違い後の反撃に注意','自由に旋回して狙う','↓ で水面に近づく'];
+const tips=['','W で追う　S で誘う','身をかわす相手を追う','螺旋を描いて雲の上へ','すれ違い後の反撃に注意','自由に旋回して狙う','Ctrl で水面に近づく'];
 const phaseNames=['ひらり','螺旋上昇','すれ違い','静止','接近','並走','湖面滑空','離脱'];
 let charge=0,airspeed=0,rush=0,F=553,flight=[0,0,0];
 let cloudBurst={time:-10,x:0,z:0},wind=null,audible=true;
@@ -1792,7 +1794,13 @@ function wake(){
   }
  }
 }
-function key(a,b=a){return Number(keys.has(a)||keys.has(b))}
+function key(...codes){return Number(codes.some(k=>keys.has(k)))}
+// 右、上、前
+function steering(){return [
+ key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),
+ key('Space','KeyE','ArrowUp')-key('ControlLeft','ControlRight'),
+ key('KeyW')-key('KeyS','ArrowDown')
+]}
 function steer(dx,dy){
  // With leveling on, ease vertical input near the poles instead of flipping the horizon.
  if(leveling&&dy*N[1]>0){
@@ -1818,9 +1826,7 @@ function steerOrbit(dx,dy,dz=0){
 function blazing(){return t-blazeAt<blazeDuration}
 function fly(dt){
  clock+=dt;
- const side=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft');
- const high=key('KeyE','ArrowUp')-key('ArrowDown');
- const forward=key('KeyW')-key('KeyS');
+ const [side,high,forward]=steering();
 
  const boost=key('ShiftLeft','ShiftRight');
  charge=clamp(charge+dt*(boost&&(side||high||forward)?1:-2.8),0,2.2);
@@ -2528,7 +2534,7 @@ function buttons(){
  $('lock').setAttribute('aria-pressed',locked);
  $('freeze').textContent=frozen?'再開':'時間停止';
  $('freeze').setAttribute('aria-pressed',frozen);
- $('moveHelp').innerHTML=(locked?'<strong>A D / E ↓</strong>　旋回・上下　 <strong>W S</strong>　接近・離脱':'<strong>WASD</strong>　移動　 <strong>E ↓</strong>　上下')+'　 <strong>Shift</strong>　加速　 <strong>Space</strong>　時間停止　 <strong>左クリック</strong>　射撃　 <strong>右ドラッグ</strong>　'+(locked?'旋回':'視点移動');
+ $('moveHelp').innerHTML='<strong>WASD</strong>　'+(locked?'接近・離脱・旋回':'移動')+'　 <strong>Space / Ctrl</strong>　上昇・下降'+'　 <strong>Shift</strong>　加速　 <strong>G</strong>　時間停止　 <strong>左クリック</strong>　射撃　 <strong>右ドラッグ</strong>　'+(locked?'旋回':'視点移動');
  $('hint').textContent=locked?tips[trial]:'T で注目に戻る';
  Array.from($('trials').children).slice(0,6).forEach((b,i)=>b.setAttribute('aria-pressed',trial===i+1));
 }
@@ -2584,7 +2590,9 @@ $('home').onclick=()=>{
  home();frozen=false;blooms.length=0;birth=-1.15;serial=t=clock=hits=grazes=0;hitAt=grazeAt=-10;buttons();
  patternLabel();
 };
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.querySelector('main').requestFullscreen?.();
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.querySelector('main').requestFullscreen?.()
+ // 全画面の間は、Ctrl（下降）+ W（前進）でタブが閉じないようにする
+ .then(()=>navigator.keyboard?.lock?.(['KeyW','KeyT'])).catch(()=>{});
 document.addEventListener('click',e=>e.target.closest('button')?.blur());
 $('appearance').onclick=()=>{
  if(!model3D)return;
@@ -2599,11 +2607,16 @@ $('pattern').onclick=()=>{
  }
  patternLabel();
 };
-const shortcuts={KeyB:'pattern',KeyV:'appearance',KeyL:'style',KeyM:'sound',KeyH:'level',KeyT:'lock',Space:'freeze',KeyR:'home',KeyF:'full'};
+const shortcuts={KeyB:'pattern',KeyV:'appearance',KeyL:'style',KeyM:'sound',KeyH:'level',KeyT:'lock',KeyG:'freeze',KeyR:'home',KeyF:'full'};
 window.addEventListener('pointerdown',startWind);
 document.addEventListener('visibilitychange',updateWind);
+const flying=()=>!stage||stage.playing;
+// 窓のままだと Ctrl+W は止められないので、閉じる前に確認を出す
+window.addEventListener('beforeunload',e=>{if(flying()&&key('ControlLeft','ControlRight'))e.preventDefault()});
+window.addEventListener('wheel',e=>{if(e.ctrlKey&&flying())e.preventDefault()},{passive:false});
 window.addEventListener('keydown',e=>{
- if(e.ctrlKey||e.altKey||e.metaKey)return;
+ if(e.altKey||e.metaKey||e.ctrlKey&&!flying())return;
+ if(e.ctrlKey)e.preventDefault();
  if(stage&&stage.keydown(e))return;
  startWind();
  if(e.target.tagName==='BUTTON'&&e.code==='Space')return;
@@ -2612,7 +2625,7 @@ window.addEventListener('keydown',e=>{
    camera();
    blazeView={offset:add(cam,add(origin,P),-1),back,right,up};
    joined=passKey=false;drag=null;
-   blazeAt=t;blazeDir=unit([key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),key('KeyE','ArrowUp')-key('ArrowDown'),key('KeyW')-key('KeyS')]);
+   blazeAt=t;blazeDir=unit(steering());
    if(!hypot(...blazeDir))blazeDir=[1,0,0];
    stage?.sound('shift');
   }

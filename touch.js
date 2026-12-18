@@ -1,5 +1,5 @@
 // スマホ横持ち用の操作。公開版だけのファイルで、sync.mjs では上書きされない。
-if(matchMedia('(pointer:coarse)').matches){
+if(mobile){
  document.body.insertAdjacentHTML('beforeend',`<style>
 html,body{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #pad,#turn{display:none}
@@ -14,10 +14,11 @@ body:not(.lab):has(#cover[hidden]):not(:has(#hud[data-speaker])) #pad{display:bl
 #pad button{--size:clamp(70px,21vmin,104px);width:var(--size);height:var(--size)}
 #pad #fire{right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom))}
 #pad #spark{right:calc(max(22px,env(safe-area-inset-right)) + var(--size)*1.02);bottom:calc(max(22px,env(safe-area-inset-bottom)) + var(--size)*.62)}
-/* 親指で隠れる情報を上へ移し、キーボード用の案内を消す */
+/* 親指で隠れる情報を上へ移す */
 #hp{top:17%;bottom:auto!important}
 #navInfo{top:17%;bottom:auto!important}
-#pace2,#guide{display:none}
+#pace2,#startMenu button:not(#lab) small{display:none}
+#guide{font-size:1.6cqw!important}
 #night #pause::after{content:"";position:absolute;inset:-14px}
 @media(orientation:portrait){
  #turn{display:grid;place-content:center;position:fixed;inset:0;z-index:9;background:#020310;color:#ffdda2;text-align:center;font-size:17px;line-height:2;letter-spacing:.08em}
