@@ -1798,8 +1798,8 @@ function key(...codes){return Number(codes.some(k=>keys.has(k)))}
 // 右、上、前
 function steering(){return [
  key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),
- key('Space','KeyE','ArrowUp')-key('ControlLeft','ControlRight'),
- key('KeyW')-key('KeyS','ArrowDown')
+ key('Space','KeyE')-key('ControlLeft','ControlRight'),
+ key('KeyW','ArrowUp')-key('KeyS','ArrowDown')
 ]}
 function steer(dx,dy){
  // With leveling on, ease vertical input near the poles instead of flipping the horizon.

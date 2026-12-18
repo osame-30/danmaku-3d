@@ -30,7 +30,7 @@ body:not(.lab):has(#cover[hidden]):not(:has(#hud[data-speaker])) #pad{display:bl
 
  const stick=$('stick'),knob=$('knob'),fire=$('fire'),spark=$('spark');
  // スティックの向きと、押したことにするキー。下降は画面のドラッグでできる。
- const ways=[[1,0,'KeyD'],[-1,0,'KeyA'],[0,-1,'ArrowUp'],[0,1,'KeyS']];
+ const ways=[[1,0,'KeyD'],[-1,0,'KeyA'],[0,-1,'KeyE'],[0,1,'KeyS']];
  const tilt=(x,y)=>{
   const r=Math.hypot(x,y),k=r>1?1/r:1;
   for(const [dx,dy,code] of ways)r>.24&&(x*dx+y*dy)/r>.38?keys.add(code):keys.delete(code);

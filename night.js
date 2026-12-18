@@ -839,7 +839,7 @@ function createStage(){
    <tr><td>マスパ</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr></table>`:`
    <table><tr><td>W A S D</td><td>接近・左旋回・離脱・右旋回</td></tr>
    <tr><td>Space　／　Ctrl</td><td>上昇　／　下降</td></tr>
-   <tr><td>← → ↑ ↓　／　Shift</td><td>左右に旋回・上昇・後退　／　加速</td></tr>
+   <tr><td>← → ↑ ↓　／　Shift</td><td>左右に旋回・前進・後退　／　加速</td></tr>
    <tr><td>Z　／　左クリック</td><td>注目先へ連射　／　マウスで狙い撃ち</td></tr>
    <tr><td>C ／ Q</td><td>ブレイジングスター　3.5秒間無敵・視点固定・Wで貫通攻撃</td></tr>
    <tr><td>X ／ 中クリック</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr>
