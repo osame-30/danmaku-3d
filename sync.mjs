@@ -20,11 +20,13 @@ swap('説明文','<title>','<meta name="description" content="3D弾幕を飛び�
 swap('画面の表記','  <div id="footerKeys">',`  <div style="position:absolute;left:8%;bottom:1.9%;font-size:.95cqw;letter-spacing:.08em;color:#c7d5f4">本作は東方Projectの二次創作です　原作：上海アリス幻樂団 ZUN　<a href="https://github.com/osame-30/danmaku-3d#クレジット" target="_blank" rel="noopener" style="color:inherit;pointer-events:auto">クレジット</a></div>
   <div id="footerKeys">`);
 
+swap('スマホの操作','<script src="night.js"></script>','<script src="night.js"></script>\n<script src="touch.js"></script>');
+
 const out=[['index.html',page],...files.map(f=>[f,read(f)])];
 for(const [name,text] of out){
  const leak=text.match(/file:\/\/\/|[A-Z]:[\\/]Users|reimu-v01|src="reimu\.js"/);
  if(leak)throw Error(`${name} に公開できない記述: ${leak[0]}`);
 }
-for(const src of page.matchAll(/<script src="([^"]+)"/g))if(!files.includes(src[1]))throw Error('公開リストにないファイル: '+src[1]);
+for(const src of page.matchAll(/<script src="([^"]+)"/g))if(![...files,'touch.js'].includes(src[1]))throw Error('公開リストにないファイル: '+src[1]);
 for(const [name,text] of out)writeFileSync(join(here,name),text);
 console.log(out.length+' files written to '+here);
