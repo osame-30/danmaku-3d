@@ -39,7 +39,7 @@ PC の Chrome または Edge で開いてください（WebGL 2 を使います�
 ## クレジット
 
 - 原作・原曲：上海アリス幻樂団 ZUN
-- 自機の霧雨魔理沙：[Rondline](#魔理沙の画像について) さん制作の MMD モデル「霧雨魔理沙 Ver.1.04NS」を、いろいろな角度から描き出した画像です。モデルデータは含みません。
+- 自機の霧雨魔理沙：自作の3Dモデル。AI を使ってコードで形を組み立てたもので、ほかの方のモデルや画像は使っていません。
 - 立体ドットの霊夢：にがもんさん制作（セットアップ：しえらさん）の MMD モデル「にがもん式霊夢」の見た目を参考に、コードで形を組み立てたものです。モデルデータは含みません。
 - 会話の立ち絵：画像生成 AI で作成
 - 曲：「童祭　～ Innocent Treasures」「少女綺想曲　～ Dream Battle」のアレンジ。採譜の参考は [wag さん](https://touhou.pub/touhou_piano_library/arrangement_info.html?id=hr03_01)と [ALFetite さん](https://alfetite.com/sheet-music/touhou/8-4-2)
@@ -54,10 +54,6 @@ PC の Chrome または Edge で開いてください（WebGL 2 を使います�
 プログラムは [MIT License](LICENSE) です。次のものは **MIT の対象外** です。
 
 - 東方Project のキャラクター、世界観、原曲。[東方Projectの二次創作ガイドライン](https://touhou-project.news/guideline/)に従ってください。
-- `index.html` に埋め込んだ魔理沙の画像
+- `index.html` に埋め込んだ魔理沙の3Dモデル
 - `night-art.js` の立ち絵
 - `night-tracks.js` の曲
-
-### 魔理沙の画像について
-
-元のモデルは、作者 Rondline さんの許可のない商業利用と、データの再配布が禁止されています（改変したものも同じです）。改造版を公開するときに広告や課金を入れる場合は、魔理沙の画像を別のものに差し替えてください。

@@ -706,9 +706,7 @@ function createStage(){
    dot(xx,yy,.91+1.1*rand(i+39),ice,.72,2+.23*sin(i+t*3));
   }
   draw();ctx.clearRect(0,0,W,H);
-  ctx.save();ctx.translate(x,y);ctx.rotate(-.21+.044*sin(q*4));ctx.imageSmoothingEnabled=false;
-  ctx.shadowColor='#95e9ff';ctx.shadowBlur=9;
-  ctx.drawImage($('marisa'),192*3,floor(t*10)%10*192,192,192,-86,-89,176,176);ctx.restore();
+  rider(ctx,x,y,176,true);
  }
  function display(){
   const inTime=t-entered,outTime=t-ending,remaining=section.duration-max(0,age);

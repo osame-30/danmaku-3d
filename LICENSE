@@ -30,8 +30,8 @@ include the following:
 
 - 東方Project のキャラクター、世界観、原曲（上海アリス幻樂団 ZUN）
   Touhou Project characters, setting and original music (Team Shanghai Alice / ZUN)
-- index.html に埋め込んだ霧雨魔理沙の画像（元モデル制作 Rondline）
-  The Marisa Kirisame images embedded in index.html (original model by Rondline)
+- index.html に埋め込んだ霧雨魔理沙の3Dモデル
+  The Marisa Kirisame 3D model embedded in index.html
 - night-art.js の立ち絵
   The character portraits in night-art.js
 - night-tracks.js の楽曲
