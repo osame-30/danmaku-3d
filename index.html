@@ -2411,9 +2411,9 @@ const rider=(()=>{
   const cap=!title&&!gathering&&after>=0&&after<.86?smooth(0,.19,after)*smooth(.86,.47,after)*smooth(.55,.01,move):0;
   const aim=gathering?smooth(0,.22,t-hold.at):live?1:smooth(.28,0,after);
   const pull=title?0:locked?smooth(0,.62,gathering?t-hold.at-holdDelay:age+aimLead)*(gathering?1:smooth(beamEnd+.32,beamEnd-.46,age)):0;
-  const b=title?-1:(rush?blazeDir[0]*.85:bank)*(1-.55*aim);
+  const b=title?-.35:(rush?blazeDir[0]*.85:bank)*(1-.55*aim);
   const h=title?0:(rush?blazeDir[1]:lift)*(1-.6*aim);
-  const f=title?-.06:rush?(blazeDir[2]<0?-.6:1):clamp(vel[2]/16,-1,1)*(1-.94*aim);
+  const f=title?.6:rush?(blazeDir[2]<0?-.6:1):clamp(vel[2]/16,-1,1)*(1-.94*aim);
   const hurt=title?0:smooth(.35,0,clock-hitAt);
   const boost=title?0:rush?1:smooth(.18,2.2,charge);
   const time=title?t:clock;

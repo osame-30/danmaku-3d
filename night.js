@@ -697,10 +697,12 @@ function createStage(){
   const x=758+sin(q*.57)*12,y=362+sin(q*4)*6;
   for(let j=0;j<245;j++){
    const s=fract(rand(j*2+23)+t*(.21+.12*rand(j*31+4))),w=rand(j+33)-.5;
-   const xx=x+280*s+96*s*w,yy=y+10+139*s+102*s*w+sin(6*s+q)*13;
+   // From the broom toward the camera: spread, size and speed grow as the stars come nearer.
+   const n=s*(.4+.6*s),fade=smooth(0,.06,s)*(1-s);
+   const xx=x+50+230*n+150*n*w,yy=y+43+180*n-190*n*w+sin(5*s+q)*9*n;
    const c=j%4===0?ivory:ice;
-   dot(xx,yy,(1-s)*(.6+rand(j+19)*2.2),c,(1-s)*.98,j%8===0?1:0);
-   ray(xx,yy,xx+15*s,yy+6*s,c,.65*(1-s));
+   dot(xx,yy,(.5+rand(j+19)*1.1)*(.8+1.9*n),c,fade*.98,j%8===0?1:0);
+   ray(xx,yy,xx+18*n,yy+14*n,c,.65*fade);
   }
   for(let i=0;i<14;i++){
    const s=fract(rand(i+42)+t*.046),xx=427+490*s,yy=389-213*s+67*sin(i+q*.76);
