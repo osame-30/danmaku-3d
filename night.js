@@ -759,7 +759,7 @@ function createStage(){
     hint=mobile?'':'Enter でスキップ';
    }
   }else if(game.road){
-   if(!index&&age<7.5)hint=mobile?'スティック　左右・上昇・後退　　　画面をドラッグ　上下左右':'W A S D　前後・旋回　　Space Ctrl　上昇・下降　　Z 長押し ／ 左クリック　射撃';
+   if(!index&&age<7.5)hint=mobile?'スティック　前後・旋回　　　画面をドラッグ　上下左右':'W A S D　前後・旋回　　Space Ctrl　上昇・下降　　Z 長押し ／ 左クリック　射撃';
    else if(!index&&age<13.4)hint=mobile?'射撃　長押しで連射　　　マスパ　短押しで即発射・長押しで溜め':'Shift　加速　　 X　短押しで即発射・長押しで溜め';
    else if(!index&&age<19&&!mobile)hint='C ／ Q　ブレイジングスター　　 方向キーで進路を指定';
    else if(!focus)hint='✧　撃破　✧';
@@ -835,8 +835,8 @@ function createStage(){
   if(prev==='help')return;
   previousMenu=()=>{if(prev==='title')titleMenu();else if(prev==='training')practiceMenu();else if(prev==='pause')pause();else finish(prev==='clear')};
   show('help','FLIGHT MANUAL','飛行の手引き',(mobile?`
-   <table><tr><td>左のスティック</td><td>左右に旋回　／　上で上昇、下で後退</td></tr>
-   <tr><td>画面をドラッグ</td><td>上下左右に動く</td></tr>
+   <table><tr><td>左のスティック</td><td>左右に旋回　／　上で前進、下で後退</td></tr>
+   <tr><td>画面をドラッグ</td><td>上下左右に動く（上昇・下降はこちら）</td></tr>
    <tr><td>射撃</td><td>押している間、注目先へ連射</td></tr>
    <tr><td>マスパ</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr></table>`:`
    <table><tr><td>W A S D</td><td>接近・左旋回・離脱・右旋回</td></tr>
