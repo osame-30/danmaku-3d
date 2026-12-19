@@ -31,6 +31,9 @@ body:not(.lab) #veil{background:linear-gradient(#030722be,transparent 16%,transp
 #options button{padding:.5cqw .84cqw;background:#070d2663;border-bottom:1px solid #94bef954}
 #options button:hover,#night #pause:hover{color:#ffdca3;border-color:#ffda9a}
 #options #screen{font-size:1.53cqw}
+#screen span{font-size:1.12cqw;color:var(--gold);vertical-align:.14em}
+main:fullscreen #screen span{display:none}
+@media (pointer:coarse){#screen span{display:none}}
 #footerKeys{left:8%;bottom:5.1%;font-size:1.04cqw}
 #record{margin:1.2cqw .6cqw;color:#ffdda9;font-size:1cqw}
 #cover.modal{background:linear-gradient(90deg,#020317ed 3%,#060826e0 36%,#05082173 76%,#02061d4a)}

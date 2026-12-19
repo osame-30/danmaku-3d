@@ -124,7 +124,7 @@ footer{display:block;bottom:2.7%;text-align:center}
   <div id="options">
    <button id="controls">操作方法</button>
    <button id="audio"></button>
-   <button id="screen" aria-label="全画面">⛶</button>
+   <button id="screen" aria-label="全画面"><span>F　全画面推奨　</span>⛶</button>
   </div>
  </div>
 </section>
@@ -2591,8 +2591,8 @@ $('home').onclick=()=>{
  patternLabel();
 };
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.querySelector('main').requestFullscreen?.()
- // 全画面の間は、Ctrl（下降）+ W（前進）でタブが閉じないようにする
- .then(()=>navigator.keyboard?.lock?.(['KeyW','KeyT'])).catch(()=>{});
+ // 全画面の間は、Ctrl（下降）+ W（前進）でタブが閉じず、Esc で全画面が解けずに一時停止するようにする（Esc 長押しか F で戻る）
+ .then(()=>navigator.keyboard?.lock?.(['KeyW','KeyT','Escape'])).catch(()=>{});
 document.addEventListener('click',e=>e.target.closest('button')?.blur());
 $('appearance').onclick=()=>{
  if(!model3D)return;
