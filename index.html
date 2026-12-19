@@ -2298,6 +2298,8 @@ const rider=(()=>{
  uniform vec4 drive,cloth,spell,misc,hand,wind;
  out vec3 norm;flat out int mat;
  mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+ vec3 turned(vec3 v,float roll,float pitch,float yaw){v.xz=rot(roll)*v.xz;v.yz=rot(pitch)*v.yz;v.xy=rot(yaw)*v.xy;v.yz=rot(.28)*v.yz;return v;}
+ vec3 seat(vec3 p,float roll,float pitch,float yaw){vec3 o=vec3(0.,0.,10.);return turned(p+o,roll,pitch,yaw)-vec3(0.,-sin(.28),cos(.28))*10.;}
  void main(){
   vec3 p=pos/128.,v=normal;int id=int(tag.x);mat=int(tag.y);
   float b=drive.x,h=drive.y,f=drive.z,t=drive.w;
@@ -2324,11 +2326,10 @@ const rider=(()=>{
   float upper=id<=9?1.:id==10?mix(torso,1.,flip):id>=18?1.-grip:0.;
   float backYaw=-pivot*(1.08+1.26*retreat-.40*max(f,0.));
   yaw=mix(yaw,backYaw,abs(b)*activePose*(1.-aim));
-  yaw=mix(yaw,.53*brake*(1.-abs(pivot))-2.34*pivot,retreat);
+  yaw=mix(yaw,.53*brake*(1.-abs(pivot))-1.95*pivot,retreat);
   float shaftYaw=yaw;
   yaw=mix(yaw,-.38*shoulder-sweep,face*upper*(1.-aim));
-  if(id==15)yaw=mix(yaw,-.65*pivot,flip);
-  if(id>=11&&id<=14)yaw=mix(yaw,-1.05*pivot,flip);
+  if(id>=11&&id<=15)yaw=mix(yaw,-1.45*pivot,flip);
   pitch-=.62*flip*(1.-1.1*dive);
   roll+=.28*b*flip;
   if(id>=18){
@@ -2378,33 +2379,31 @@ const rider=(()=>{
   }else if(id==15){
    float w=smoothstep(18.,43.,-p.z),side=sign(p.x);
    float outside=max(0.,-side*b);
-   float loose=activePose*(1.-aim)*max(flip,1.-smoothstep(.75,.98,brake));
-   p.y-=w*loose*(4.+side*1.6+(29.+side*b*6.)*flip);
-   p.z+=w*loose*(3.6+side*1.1+1.3*sin(t*3.+side)+side*(skirt-b)*2.);
-   p.x+=w*side*(outside*(10.-5.*loose)+brake*(11.-10.*flip)-max(f,0.)*5.);
-   p.y+=w*(brake*41.-max(f,0.)*16.-outside*(7.-6.*loose)-(climb*20.+dive*22.)*(1.-.5*abs(b))-boost*14.);
+   p.x+=w*side*(outside*10.+brake*11.-max(f,0.)*5.);
+   p.y+=w*(brake*41.-max(f,0.)*16.-outside*7.-(climb*20.+dive*22.)*(1.-.5*abs(b))-boost*14.);
    p.z+=w*(outside*5.+max(f,0.)*12.+dive*8.+boost*8.+brake*5.+side*1.8*sin(t*2.6)+hit*8.);
-   float drop=loose*(1.-smoothstep(.0,.6,brake))*(1.-max(f,0.))*(1.-dive)*max(climb,abs(b));
-   float shin=smoothstep(22.,36.,-rest.z);
-   vec3 leg=rest;
-   leg.y+=4.*smoothstep(13.,24.,-rest.z);
-   leg.yz-=vec2(10.,-26.);
-   leg.yz=rot(shin*(.20+.04*climb+.09*side+.07*sin(t*3.+side)))*leg.yz;
-   leg.yz+=vec2(10.,-26.);
-   leg.y+=shin*(6.+2.*side-8.*wind.x);
-   leg.z+=shin*(6.+side*1.8+2.*(skirt-b)*side-1.5*climb);
-   p=mix(p,leg,drop);
-   roll*=1.-.71*drop*shin;
-   pitch*=1.-.78*drop*shin;
   }else if(id==17){
    p.x+=smoothstep(48.,81.,-p.y)*wave*1.8;
   }
-  p.z+=10.;
-  p.xz=rot(roll)*p.xz;v.xz=rot(roll)*v.xz;
-  p.yz=rot(pitch)*p.yz;v.yz=rot(pitch)*v.yz;
-  p.xy=rot(yaw)*p.xy;v.xy=rot(yaw)*v.xy;
-  p.z-=10.;
-  p.yz=rot(.28)*p.yz;v.yz=rot(.28)*v.yz;
+  vec3 was=v;
+  p=seat(p,roll,pitch,yaw);v=turned(v,roll,pitch,yaw);
+  if(id==15){
+   // Thighs stay on the broom; below the knee the legs hang straight down, whatever the body tilts.
+   float side=rest.x<0.?-1.:1.,low=smoothstep(17.,27.,-rest.z);
+   float hang=mix(1.-smoothstep(.1,.98,brake),1.,flip);
+   float rise=climb*(1.-flip);
+   vec3 thigh=rest,knee=vec3(side*7.,23.-10.*rise-14.*dive,-17.-14.*rise),shin=rest-vec3(side*9.5,15.5,-22.);
+   float down=smoothstep(0.,24.,-shin.z);
+   thigh+=(knee-vec3(side*9.5,15.5,-22.))*smoothstep(10.,22.,-rest.z);
+   shin.x-=side*(side>0.?6.:3.)*down;
+   float back=(side>0.?1.13:.98)-(.5+.10*side+.06*sin(t*2.6+side)-.15*rise+.4*max(f,0.)+.15*boost);
+   shin.yz=rot(back)*shin.yz*mix(1.,.8,low);was.yz=rot(back)*was.yz;
+   shin.xy=rot(yaw)*shin.xy;was.xy=rot(yaw)*was.xy;
+   shin.xy-=down*(vec2(b,f)*4.+vec2(b-skirt,0.)*9.);
+   shin.yz=rot(.28)*shin.yz;was.yz=rot(.28)*was.yz;
+   p=mix(p,mix(seat(thigh,roll,pitch,yaw),seat(knee,roll,pitch,yaw)+shin,low),hang);
+   v=mix(v,mix(turned(normal,roll,pitch,yaw),was,low),hang);
+  }
   p.z+=1.4*sin(2.6*t)-5.*kick+(15.*climb-7.*dive)*(1.-.6*abs(b));
   if(id==18){
    float k=smoothstep(12.,34.,rest.y);
