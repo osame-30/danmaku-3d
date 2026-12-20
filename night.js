@@ -45,6 +45,8 @@ function createStage(){
  let stageLeg=0,arrival=null,secondWind=false,viewPan=null;
  const voice=$('voice'),call=$('callout'),help=$('guide'),hud=$('hud'),menuEl=$('menu');
  const drawPortraits=portraitRig(hud);
+ const furnace=$('furnace').getContext('2d'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+ let furnaceAngle=0;
  const menuKeys=mobile?'':'↑ ↓　選択　　 Z / ENTER　決定　　X / Esc　戻る';
  const scoreKey='hoshiwatari.stage1.score.v1';
  const scoreText=n=>String(Math.round(n)).padStart(8,'0');
@@ -58,6 +60,7 @@ function createStage(){
  }
  function homeWorld(){
   viewPan=null;
+  furnaceAngle=0;
   endPointer();home();blooms.length=0;sky.reset();
   t=clock=hits=grazes=0;hitAt=grazeAt=-10;trial=5;plan(3);
   frozen=false;leveling=true;game.lastHurt=-5;noteUntil=-1;
@@ -412,6 +415,7 @@ function createStage(){
   const before=advance(dt),world=add(origin,P);
   camera();project(...world,player);
   if(frozen)return;
+  if(hold&&!reduceMotion.matches)furnaceAngle-=TAU*dt*chargeFraction();
   elapsed+=dt;
   game.travel+=dt*(game.road?9.5:1.36);
   game.gates+=((index>=3?1:0)-game.gates)*dt*.93;
@@ -711,6 +715,27 @@ function createStage(){
   draw();ctx.clearRect(0,0,W,H);
   rider(ctx,x,y,176,true);
  }
+ function sparkHud(){
+  const fill=chargeFraction(),refill=t-beamAt-beamEnd,left=cooldown-refill;
+  const amount=hold?fill:refill<0?clamp(-refill/beamEnd,0,1):clamp(refill/cooldown,0,1);
+  const ready=game.canFire&&!frozen&&left<=0;
+  let warning=0,pulse=0;
+  if(ready&&section.id==='dream')for(const s of sky.suns){
+   if(!s.rainbow||s.deflected)continue;
+   const flight=t-s.start-s.wait;
+   if(flight>1.82)continue;
+   warning=max(warning,smooth(0,.34,t-s.start));
+   pulse=max(pulse,smooth(-.14,0,flight)*smooth(.22,0,flight),smooth(1.16,1.8,flight)*.8);
+  }
+  const mode=hold?'charge':refill<0?'beam':!ready?'off':warning?'guard':'ready';
+  const panel=$('hp');
+  if(panel.dataset.mode!==mode)panel.dataset.mode=mode;
+  $('mana').firstElementChild.style.transform='scaleX('+amount+')';
+  text('spellKey',hold?(warning?'離して迎撃':fill===1?'最大チャージ':'溜め　'+floor(fill*100)+'%'):refill<0?'照射中':
+   left>0?left.toFixed(1)+' 秒':warning?'マスパで迎撃':'マスタースパーク');
+  const still=reduceMotion.matches;
+  drawFurnace(furnace,still?0:t,furnaceAngle,ready,warning,still?warning*.55:pulse,fill,beamPower(),amount);
+ }
  function display(){
   const inTime=t-entered,outTime=t-ending,remaining=section.duration-max(0,age);
   const hpFrac=clamp(hp/(section.hp||1),0,1);
@@ -730,10 +755,7 @@ function createStage(){
    text('spell',(section.card&&age>=0&&!failed&&!invoked?'✧  ':'')+section.name);
    alpha($('life'),ending?1-outTime*2:smooth(.18,1,inTime));
   }
-  const fill=chargeFraction(),refill=t-beamAt-beamEnd,left=cooldown-refill;
-  const amount=hold?fill:refill<0?clamp(-refill/beamEnd,0,1):clamp(refill/cooldown,0,1);
-  $('mana').firstElementChild.style.transform='scaleX('+amount+')';
-  text('spellKey',(mobile?'':'X　')+(hold?fill===1?'最大チャージ':'溜め　'+floor(fill*100)+'%':refill<0?'照射中':left>0?left.toFixed(1)+' 秒':'マスタースパーク'));
+  sparkHud();
   text('bearing',locked?'距離  '+length3(P).toFixed(0)+' m　高度  '+max(0,origin[1]+P[1]-lake).toFixed(0)+' m':'自由飛行　T で注目');
   text('pace2',Math.round(airspeed)+' m/s　　C/Q '+(t-blazeAt<blazeDuration?'ブレイジングスター':t-blazeAt<blazeInterval?(blazeInterval-t+blazeAt).toFixed(1)+'秒':'★')+'　 Esc 休止');
   alpha($('danger'),smooth(.63,0,t-game.lastHurt)*.86);
@@ -763,7 +785,7 @@ function createStage(){
    else if(!index&&age<13.4)hint=mobile?'射撃　長押しで連射　　　マスパ　短押しで即発射・長押しで溜め':'Shift　加速　　 X　短押しで即発射・長押しで溜め';
    else if(!index&&age<19&&!mobile)hint='C ／ Q　ブレイジングスター　　 方向キーで進路を指定';
    else if(!focus)hint='✧　撃破　✧';
-  }else if(section.card&&age<3.2)hint='✧　スペル取得に挑戦中';
+  }else if(section.card&&age<3.2&&section.id!=='dream')hint='✧　スペル取得に挑戦中';
   else if(practice&&!mobile)hint='R　この区間をやり直す';
   if(invoked||failed)if(hint.includes('挑戦中'))hint='';
   if(t-starAt>=fallTime&&t-starAt<fallTime+2.36){speaker='魔理沙';words='おっ、今のはでかいぞ。';hint=''}
@@ -947,7 +969,133 @@ function createStage(){
  $('screen').onclick=()=>$('full').click();
  $('lab').onclick=()=>{location.hash='lab';location.reload()};
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.playing)pause()});
- Object.assign(game,{sky,foes,simulate,render,start,getState:()=>({mode,index,age,elapsed,hp,lives,grazes,points,misses,cleared,won,ranOut,ending,continues,practice,bossRun})});
+ Object.assign(game,{sky,foes,simulate,render,start,getState:()=>({mode,index,age,elapsed,hp,lives,grazes,points,misses,cleared,won,ranOut,ending,continues,practice,bossRun,furnaceAngle})});
  titleMenu();audioLabel();
  return game;
+}
+
+// Black ceramic panels surround six lamps and a central crystal.
+function drawFurnace(g,time,rimAngle,ready,warning,pulse,fill,power,amount){
+ const open=max(warning,fill,power),heat=max(pulse,fill,power);
+ const light=ready?.83+.17*sin(time*3):power;
+ const gold='#ffe9ab',ice='#a8faff';
+ function circle(r,color,width=0){
+  g.beginPath();g.arc(0,0,r,0,TAU);
+  if(width){g.strokeStyle=color;g.lineWidth=width;g.stroke()}
+  else{g.fillStyle=color;g.fill()}
+ }
+ function glow(r,color,strength){
+  const gradient=g.createRadialGradient(0,0,0,0,0,r);
+  gradient.addColorStop(0,color);gradient.addColorStop(1,color+'00');
+  g.globalAlpha=strength;circle(r,gradient);g.globalAlpha=1;
+ }
+ function flare(x,y,r,color){
+  g.beginPath();g.moveTo(x,y-r);g.lineTo(x+r*.15,y-r*.14);g.lineTo(x+r*.8,y);
+  g.lineTo(x+r*.15,y+r*.14);g.lineTo(x,y+r);g.lineTo(x-r*.15,y+r*.14);
+  g.lineTo(x-r*.8,y);g.lineTo(x-r*.15,y-r*.14);g.closePath();g.fillStyle=color;g.fill();
+ }
+ g.setTransform(1,0,0,1,160,160);g.clearRect(-160,-160,320,320);
+ const aura=warning?'#ff9842':'#54cfff';
+ glow(147+12*heat,aura,.35+.56*light);
+ if(open){
+  g.save();g.rotate(rimAngle);
+  g.globalAlpha=.5*open+.45*heat;
+  circle(119+heat*6,gold,2);circle(115+heat*6,ice,1);
+  for(let i=0;i<16;i++){
+   g.rotate(TAU/16);
+   flare(0,119+heat*6,i%4?4:12,gold);
+  }
+  g.restore();
+ }
+ function finish(gradient,colors){
+  colors.forEach((color,i)=>gradient.addColorStop(i/(colors.length-1),color));
+  return gradient;
+ }
+ const metal=finish(g.createConicGradient(.28,0,0),['#81482b','#ffe5a4','#b47132','#69352a','#e4974b',
+  '#fff9cb','#bd7841','#523039','#f7b958','#fffae1','#b16531','#f9d68c','#81482b']);
+ const brass=finish(g.createLinearGradient(-26,-100,18,-60),['#844f2f','#ffdc8e','#fff6c5','#a25927','#502232','#efad5b']);
+ const enamel=finish(g.createLinearGradient(-25,-94,22,-68),['#17111d','#494052','#211d31','#0a0d1b','#292138']);
+ const inset=finish(g.createLinearGradient(0,-92,0,-61),['#090718','#46354b','#171122','#060516']);
+ circle(93,'#0b0711');circle(89,metal);circle(86,'#1d101c');
+ circle(76,metal,6);circle(69,open?'#ffc76c':'#612d25',3);
+ // Each shutter has a raised lip, a recessed enamel face and inlaid lines.
+ function plate(top,bottom,color){
+  g.beginPath();g.moveTo(-top*.402,-top);g.lineTo(top*.402,-top);
+  g.lineTo(bottom*.402,-bottom);g.lineTo(-bottom*.402,-bottom);
+  g.closePath();g.fillStyle=color;g.fill();
+ }
+ const trigrams=[7,3,5,1,0,4,2,6];
+ g.save();g.rotate(rimAngle);
+ for(const bits of trigrams){
+  g.save();g.translate(0,-open*(6+5*heat));
+  plate(101,56,'#0b0613');plate(99,58,brass);
+  g.fillStyle='#582b20';g.fillRect(-36,-95,72,3);
+  g.fillStyle='#ffecac';g.fillRect(-34,-98,68,1.4);
+  g.scale(.91,1);plate(94,62,inset);
+  g.scale(.9,1);plate(91,64,enamel);
+  for(const side of [-1,1]){
+   g.save();g.translate(side*30,-88);
+   circle(3.4,'#100b18');circle(2.6,brass);circle(1.3,'#ffc56b');
+   g.restore();
+  }
+  for(let row=0;row<3;row++){
+   const w=23-row*2,y=-88+row*8;
+   for(const side of [-1,1]){
+    const gap=bits&(1<<row)?0:4,x=side<0?-w:gap;
+    g.fillStyle='#030512';g.fillRect(x-1,y-1,w-gap+2,6.7);
+    g.fillStyle=ready||power?warning?'#ffb034':'#68ceed':'#967351';g.fillRect(x,y,w-gap,4.4);
+    g.fillStyle=ready||power?'#fffae5':'#efca8f';g.fillRect(x,y,w-gap,2.2);
+   }
+  }
+  g.restore();g.rotate(TAU/8);
+ }
+ g.restore();
+ circle(64,'#130b19');circle(62,metal);circle(57,'#5e311d');circle(55,metal,2);
+ circle(53,'#0c091d');
+ for(let j=0;j<48;j++){
+  g.rotate(TAU/48);g.fillStyle=j%4?'#a36a38':'#ffe9a6';
+  g.fillRect(-.75,-53,1.5,j%4?3:6);
+ }
+ const lamps=['#ff2852','#ff8416','#ffda29','#19efa8','#198cff','#c445ff'];
+ for(let j=0;j<6;j++){
+  const lit=ready||power||(amount<1&&amount>=(j+1)/6);
+  const a=j*TAU/6+rimAngle*.6;
+  g.save();g.translate(39*sin(a),-39*cos(a));
+  circle(13,'#301523');circle(11.8,metal);circle(9.5,'#140b23');
+  const jewel=lit?lamps[j]:'#485170';
+  circle(8.6,finish(g.createRadialGradient(-3,-4,0,0,0,10),['#fffbdc',jewel,'#190d2d',jewel]));
+  if(lit)glow(19,jewel,.39+heat*.24);
+  g.translate(-3,-4);circle(2,'#fff4e1');
+  g.restore();
+ }
+ circle(28,metal);circle(25,'#170d28');
+ const gem=warning?'#ffad26':'#56c4ff';
+ circle(23,finish(g.createRadialGradient(-5,-7,0,0,0,24),ready||power?
+  ['#ffffff',gem,warning?'#ac3810':'#4330a3','#160e38',gem]:['#839aad','#292443','#0b0c1f','#796152']));
+ for(let j=0;j<8;j++){
+  g.rotate(TAU/8);g.fillStyle=j%2?'#fff8cd52':'#060b372e';
+  g.beginPath();g.moveTo(0,-23);g.lineTo(16,-16);g.lineTo(5,-9);g.closePath();g.fill();
+ }
+ if(ready||power){
+  g.globalCompositeOperation='lighter';
+  glow(48+heat*41,warning?'#ff8021':'#4038b0',light*.64);
+  glow(22+heat*22,'#69dfff',light*.82);
+  g.save();g.rotate(rimAngle);
+  flare(0,0,10+light*6+heat*24,'#fffdea');g.restore();
+  if(open){
+   g.globalAlpha=.35*open+.65*heat;
+   g.save();g.scale(1,.085);glow(148,'#fff4b7',g.globalAlpha);g.restore();
+   g.globalAlpha=1;
+  }
+  if(warning){
+   g.globalAlpha=.18*warning+.62*heat;
+   circle(109+heat*6,'#ffad51',1+heat*2);
+   g.globalAlpha=1;
+  }
+  for(let j=0;j<12;j++){
+   const a=j*2.4+rimAngle,r=111+19*sin(j*2.5+time*1.4);
+   flare(cos(a)*r,sin(a)*r,(3+3*sin(j+time*3))*(1+heat),j%2?gold:ice);
+  }
+  g.globalCompositeOperation='source-over';
+ }
 }

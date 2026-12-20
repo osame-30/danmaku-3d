@@ -51,11 +51,11 @@ function nightSky(game){
  function mark(pos,axes,size,life,c,icon=0){
   marks.push({pos,...basis(axes.a),size,life,c,icon,start:t});
  }
- function burst(pos,c,size=1,count=28){
+ function burst(pos,c,size=1,count=28,shards=false){
   for(let i=0;i<count;i++){
    const a=TAU*rand(i+pos[1]),y=rand(i*43+11)*2-1,r=sqrt(1-y*y);
    ashes.push({pos,c:i%4?c:ivory,d:mul([cos(a)*r,y,r*sin(a)],size*(1.2+rand(i)*3.4)),
-    start:t,size:clamp(.12*size,.07,.19),life:.4+.51*rand(i+35)});
+    start:t,size:clamp(.12*size,.07,.19),shards,life:(shards?.5:1)*(.4+.51*rand(i+35))});
   }
  }
  function clear(strength=1){
@@ -209,6 +209,8 @@ function nightSky(game){
    const a=TAU*(j/count+k*.137);
    const c=rainbow?jewels[j]:j%2?pearl:vermilion;
    suns.push({pos:base,from:base,b,start:t,a,c,j,rainbow,side:(k+j)%2?1:-1,
+    lag:rainbow?.03+Math.random()*.047:0,
+    drift:rainbow?(Math.random()-.5)*.095:0,
     wait:rainbow?1.12+j*.29:1.04+j*.43,hist:[]});
   }
   const w=wave(origin);
@@ -221,10 +223,22 @@ function nightSky(game){
   return dist>0&&dist<125*smooth(0,.29,t-beamAt)
     &&dx*dx+dy*dy+dz*dz-dist*dist<beamRadiusAt(dist,power)**2;
  }
- function updateSuns(){
+ function trailSun(s){
+  if(!s.hist.length||t-s.hist.at(-1).t>.03)s.hist.push({pos:s.pos,t});
+  if(s.hist.length>20)s.hist.shift();
+ }
+ function updateSuns(dt){
   for(let i=suns.length-1;i>=0;i--){
    const s=suns[i],age=t-s.start,after=age-s.wait;
    const {j,c,side,b,rainbow}=s;
+   if(s.deflected){
+    const f=min(1,(t-s.deflected)/.16);
+    s.pos=add(s.from,s.kick,f*(2-f));
+    if(f>=1){
+     burst(s.pos,c,.68,20,true);suns.splice(i,1);
+    }else trailSun(s);
+    continue;
+   }
    if(after<0){
     const a=s.a+age*(rainbow?1.74:1.24);
     const r=(rainbow?8-4.5*smooth(.1,s.wait,age):7.8)*smooth(0,.86,age);
@@ -233,7 +247,7 @@ function nightSky(game){
    }else{
     if(!s.dir){
      s.from=s.pos;
-     s.dir=aim(s.from,j%3===1?1.6:j%3===2?.7:0);
+     s.dir=aim(s.from,rainbow?0:j%3===1?1.6:j%3===2?.7:0);
      s.range=clamp(length3(add(position(),s.from,-1)),6,46);
      game.sound('launch',j);
      const w=wave(s.from,0,5.55,s.dir);
@@ -241,19 +255,27 @@ function nightSky(game){
       for(let row=0;row<2;row++)ring(w,24,.26+row*.19,1-row*.12,s.a,c,.135,80,side*.33);
      }else ring(w,16,.23,1.1,s.a,c,.127,0,side*.44);
     }
-    const f=after/(rainbow?1.82:2.09),u=sin(Math.PI*min(1,f));
-    if(rainbow&&f<.8){
-     const dt=after-(s.lastAfter||0);
-     const target=add(position(),s.from,-1),change=add(target,mul(s.dir.a,s.range),-1);
-     const next=add(mul(s.dir.a,s.range),change,min(1,dt*4,dt*18/max(.001,length3(change))));
-     s.range=clamp(length3(next),6,46);
+    const duration=rainbow?1.82:2.09,f=after/duration;
+    const u=sin(Math.PI*min(1,f))*(rainbow?smooth(.95,.56,f):1);
+    if(rainbow&&!s.committed&&dt>0){
+     // Predict the final approach once per orb, then let the pilot break away.
+     const remaining=duration-after;
+     const velocity=mul(add(pilot,previous,-1),1/dt);
+     const axis=mul(s.dir.a,s.range),closing=add(mul(axis,2/duration),velocity,-1);
+     // Measure tracking error across the approach, even on a shallow crossing.
+     const lateral=unit(cross(closing,velocity)),across=unit(cross(lateral,closing));
+     const offset=add(mul(across,-s.lag),lateral,s.drift);
+     const target=add(add(pilot,velocity,min(.11,remaining)),offset,length3(velocity));
+     const change=add(add(target,s.from,-1),axis,-1);
+     const next=add(axis,change,min(1,dt*28/max(.001,length3(change))));
+     s.range=length3(next);
      const a=unit(next),u=unit(cross(s.dir.v,a));
      s.dir={a,u,v:cross(a,u)};
+     s.committed=remaining<=.11;
     }
-    s.lastAfter=after;
     const angle=rainbow?f*TAU*side+s.a:s.a;
     const x=rainbow?4.6*cos(angle):side*min(4,.16*s.range);
-    s.pos=world(s.from,s.dir,u*x,(rainbow?4.6:2.2)*u*sin(angle),s.range*f);
+    s.pos=world(s.from,s.dir,u*x,(rainbow?4.6:2.2)*u*sin(angle),s.range*(rainbow?f*f:f));
     if(!s.exploded&&f>=(rainbow?.63:.56)){
      s.exploded=true;
      const w=wave(s.pos,0,4.2,s.dir);
@@ -268,12 +290,16 @@ function nightSky(game){
     if(f>1.38||s.pos[1]<lake){suns.splice(i,1);continue}
    }
    if(beam&&beamPower()>.24&&inBeam(...s.pos,beamPower())){
-    burst(s.pos,c,.7,12);suns.splice(i,1);continue;
+    if(rainbow){
+     const outward=add(mul(beam.u,cos(s.a)),beam.v,sin(s.a));
+     s.deflected=t;s.from=s.pos;s.hist.length=0;
+     s.kick=add(mul(outward,2.25),beam.axis,.85);
+    }else{burst(s.pos,c,.7,12);suns.splice(i,1)}
+    continue;
    }
    if(after>.1&&danger(s.pos,s.old,.44,s,true)){suns.splice(i,1);continue}
    s.old=s.pos;
-   if(!s.hist.length||t-s.hist.at(-1).t>.03)s.hist.push({pos:s.pos,t});
-   if(s.hist.length>20)s.hist.shift();
+   trailSun(s);
   }
  }
  function mirror(k){
@@ -333,7 +359,7 @@ function nightSky(game){
  }
  function step(before,now,dt){
   pilot=now;previous=before;flash=max(0,flash-dt*1.75);
-  updateSuns();
+  updateSuns(dt);
   const power=beam?beamPower():0;
   for(let i=waves.length-1;i>=0;i--){
    const w=waves[i],{source,u,v,a}=w,age=t-w.start;
@@ -387,6 +413,15 @@ function nightSky(game){
   }
   for(const s of suns){
    const age=t-s.start;
+   // Use the foreground pass so the beam's white core can't wash out a parry.
+   if(s.deflected){
+    for(const h of s.hist){
+     const fade=smooth(.21,0,t-h.t);
+     if(fade&&project(...h.pos,trail))over.push([trail.x,trail.y,5*fade,s.c,.65*fade]);
+    }
+    if(project(...s.pos,mote))over.push([mote.x,mote.y,clamp(mote.k*.36,7,15),s.c,1]);
+    continue;
+   }
    for(let j=0;j<s.hist.length;j++){
     const h=s.hist[j],k=j/s.hist.length;
     if(j<s.hist.length-2)light3(h.pos,.158*k,s.c,.113*k);
@@ -417,7 +452,11 @@ function nightSky(game){
    if(project(...p,mote)){
     const r=clamp(s.size*mote.k,.8,5.4);
     star(mote.x,mote.y,r,s.c,.95*(1-f*f));
-    if(project(...add(s.pos,s.d,q-.17*(1-f)),trail))ray(mote.x,mote.y,trail.x,trail.y,s.c,.82*(1-f));
+    const tail=s.shards?max(0,q-.38*(1-f)):q-.17*(1-f);
+    if(project(...add(s.pos,s.d,tail),trail)){
+     ray(mote.x,mote.y,trail.x,trail.y,s.c,.82*(1-f));
+     if(s.shards)over.push([mote.x,mote.y,(r+1)*(1-f),s.c,1-f*f,trail.x,trail.y]);
+    }
    }
   }
  }

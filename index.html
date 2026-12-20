@@ -89,7 +89,11 @@ footer{display:block;bottom:2.7%;text-align:center}
    <div id="health"><div id="wound"></div><div id="heart"></div></div>
    <div id="spell"></div></div>
   <div id="points"><small>SCORE</small> <span id="score"></span><div id="graze"></div></div>
-  <div id="hp"><span id="lives"></span><div id="mana"><i></i></div><span id="spellKey"></span></div>
+  <div id="hp">
+   <canvas id="furnace" width="320" height="320" aria-hidden="true"></canvas>
+   <span id="lives"></span><div id="mana"><i></i></div>
+   <div id="sparkPrompt"><kbd>X</kbd><span id="spellKey"></span></div>
+  </div>
   <div id="navInfo"><div id="bearing"></div><span id="pace2"></span></div>
   <button id="pause" aria-label="一時停止">Ⅱ</button>
   <div id="message" role="status"></div>
@@ -2282,6 +2286,53 @@ function ward(){
  ctx.strokeStyle='#ffaf37';ctx.beginPath();ctx.arc(0,0,size*1.08,0,TAU);ctx.stroke();
  ctx.restore();
 }
+// Voxel slices, from the back of the grip to the engraved lid.
+const handFurnace=(()=>{
+ const layers=[];
+ for(let z=0;z<=8;z++){
+  const layer=document.createElement('canvas');
+  layer.width=layer.height=19;
+  const g=layer.getContext('2d');
+  for(let y=-9;y<=9;y++)for(let x=-9;x<=9;x++){
+   const facet=Math.round(Math.atan2(x,-y)*8/TAU),a=facet*TAU/8;
+   const r=x*sin(a)-y*cos(a),u=abs(x*cos(a)+y*sin(a));
+   if(r>9.25)continue;
+   const lit=x+y<0;
+   let color=lit?'#51485f':'#272039';
+   if(z===0||z===7||u>3.1)color='#100c20';
+   else if(z===1||z===6)color=lit?'#f1c77e':'#9e572b';
+   else if(z===4&&u<2.6)color='#69e9ff';
+   if(z===8){
+    const row=Math.round(7-r),bits=[7,3,5,1,0,4,2,6][(facet+8)%8];
+    color='#1a142f';
+    if(r>8.3)color=lit?'#ffe39a':'#cc7f38';
+    else if((row===0||row===2)&&u<r*.34&&(u>.6||bits&(1<<(row/2))))color='#ffdb88';
+    if(hypot(x,y)<4)color=lit?'#ffc86a':'#90502e';
+    if(hypot(x,y)<3)color='#262244';
+    if(abs(x)+abs(y)<3)color='#5bcbff';
+    if(abs(x)+abs(y)<2)color='#fffdeb';
+   }
+   g.fillStyle=color;g.fillRect(x+9,y+9,1,1);
+  }
+  layers.push(layer);
+ }
+ return (g,bank,pull,kick,energy)=>{
+  g.save();g.imageSmoothingEnabled=false;g.shadowBlur=0;
+  g.rotate(-.05+bank*.17+.14*kick);
+  const tilt=.32+.29*pull-.15*kick;
+  const width=19*cos(tilt);
+  for(let z=0;z<layers.length;z++){
+   const depth=z-4;
+   g.drawImage(layers[z],-width/2+depth*sin(tilt),-9.5-depth*.36,width,19);
+  }
+  g.translate(4*sin(tilt),-1.44);
+  g.fillStyle='#fffce2';g.shadowColor='#67edff';g.shadowBlur=energy*4;
+  g.fillRect(-1,-1,2,2);
+  if(energy>.55){g.fillRect(-3,-.5,6,1);g.fillRect(-.5,-3,1,6)}
+  g.restore();
+ };
+})();
+
 // Orthographic character pass. Each mesh segment is deformed in broom-local coordinates.
 const rider=(()=>{
  const canvas=document.createElement('canvas');canvas.width=canvas.height=192;
@@ -2601,7 +2652,7 @@ const rider=(()=>{
   g.shadowColor=hurt?'#ff4679':'#a0e6ff';
   g.drawImage(canvas,-size/2,-size*.483,size,size);
   if(aim>.02){
-   const sx=hx*size/192,sy=size*.017-hy*size/192;
+   const sx=handX*size/192,sy=size*.017-handY*size/192;
    const pt={};
    g.globalAlpha=aim;
    if(beam&&project(...beam.from,pt)){
@@ -2615,11 +2666,7 @@ const rider=(()=>{
     g.lineTo(dx-nx*wide,dy-ny*wide);g.lineTo(sx-nx*1.6,sy-ny*1.6);g.fill();
    }
    g.translate(sx,sy);g.scale(aim,aim);
-   g.shadowBlur=4+fill*6;g.shadowColor='#ffd878';
-   for(const [radius,color] of [[6.4,'#ffcf71'],[5.2,'#492545'],[3.2,'#ff9350'],[1.8+power,'#fffde7']]){
-    g.beginPath();for(let i=0;i<8;i++)g.lineTo(radius*cos(i*TAU/8+.39),radius*sin(i*TAU/8+.39));
-    g.closePath();g.fillStyle=color;g.fill();g.shadowBlur=0;
-   }
+   handFurnace(g,b,pull,kick,max(fill,power));
   }
   g.restore();
  }
@@ -2639,7 +2686,15 @@ function pilot(){
  ctx.shadowColor=clock-hitAt<.35?'#ff4679':'#a0e6ff';ctx.shadowBlur=clock-hitAt<.35?16:4;
  ctx.restore();
  rider(ctx,x,y,97,false);
- for(const [cx,cy,r,c,f] of over){
+ for(const [cx,cy,r,c,f,tailX,tailY] of over){
+  if(tailX!==undefined){
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(Math.atan2(cy-tailY,cx-tailX));
+   ctx.globalAlpha=f;ctx.fillStyle='rgb('+c.join(',')+')';
+   ctx.beginPath();ctx.moveTo(-hypot(cx-tailX,cy-tailY),0);ctx.lineTo(0,-r);
+   ctx.lineTo(r*1.6,0);ctx.lineTo(0,r);ctx.fill();
+   ctx.fillStyle='#fff8d8';ctx.fillRect(-r,-.28*r,r*1.7,.56*r);ctx.restore();
+   continue;
+  }
   ctx.save();ctx.globalAlpha=f*.9;ctx.shadowColor='rgb('+c.join(',')+')';ctx.shadowBlur=10;
   ctx.fillStyle=ctx.shadowColor;ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();
   ctx.fillStyle='#fffee6';ctx.beginPath();ctx.arc(cx,cy,r*.56,0,TAU);ctx.fill();ctx.restore();
