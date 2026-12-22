@@ -30,7 +30,7 @@ function createStage(){
  let starAt=Infinity;
  const names=['星明かりの湖','宵の星蝶','灯籠の参道','博麗霊夢'];
  const parts=['道中　前半','中ボス','道中　後半','最終決戦'];
- const game={route,playing:false,maiden:false,road:false,second:false,gates:1,travel:0,red:0,eclipse:0,group:0,
+ const game={route,own:null,playing:false,maiden:false,road:false,second:false,gates:1,travel:0,red:0,eclipse:0,group:0,
   get canFire(){return !ending&&age>=0&&(!game.road||!!focus)},
   get gather(){return !game.road&&!ending?(age<0?smooth(-1.1,-.15,age):sky.charge(age)):0},
   frame,move,followRoad,blendView,counter,hit,hurt,graze,sound,keydown,underCursor,aimAt,intercept,paintGate};
@@ -111,7 +111,7 @@ function createStage(){
  }
  function enter(i,initial=false){
   const view=i===4&&!practice?currentView():null;
-  section=route[i];index=i;entered=t;ending=0;noteUntil=-1;
+  section=game.own?.section||route[i];index=i;entered=t;ending=0;noteUntil=-1;
   game.road=!section.id;game.second=section.zone===2;game.maiden=section.zone===3;
   const intro=practice?1.6:game.road?2.4:i===1?2.9:i===4?greeting.at(-1)[0]:section.card?2.3:1.35;
   starAt=game.second&&!practice?entered+.2:Infinity;
@@ -136,10 +136,10 @@ function createStage(){
   }
   if(game.road){groupStart=groupEnd=panX=panY=0;groupBasis=null}
   const zone=section.zone;
-  text('part',(practice?'練習':'第一面')+'　／　'+parts[zone]);
-  text('partTitle',game.road?section.name:zone===1?'湖上の羽音':'紅白の巫女');
+  text('part',game.own?'弾幕工房':(practice?'練習':'第一面')+'　／　'+parts[zone]);
+  text('partTitle',game.own?'描いた弾幕':game.road?section.name:zone===1?'湖上の羽音':'紅白の巫女');
   text('enemy',names[zone]);
-  text('rounds',game.road?'':'◆'.repeat((zone===1?2:route.length-1)-i));
+  text('rounds',game.road||game.own?'':'◆'.repeat((zone===1?2:route.length-1)-i));
   text('spell',section.name);$('life').classList.toggle('card',!!section.card);$('life').hidden=game.road;
   $('wound').style.transition='none';$('wound').style.transform=$('heart').style.transform='scaleX(1)';
   if(section.card)sound('card');else if(game.road||i===4)sound('open');
@@ -364,7 +364,7 @@ function createStage(){
    const steps={
     butterfly:[6,3,2,3,6],wings:[3,2,6,3,1],
     redWhite:[3,0,3,2,3],duality:[3,6,3,2,3],fans:[0,3,2,3,6],
-    constellation:[3,3,0,3,1],needles:[2,3,0,2,3],dream:[3,1,3,2,3],mirror:[3,0,3,6,3,2]
+    constellation:[3,3,0,3,1],needles:[2,3,0,2,3],dream:[3,1,3,2,3],mirror:[3,0,3,6,3,2],own:[3,0,3,2,3,6]
    };
    if(!stageLeg)stageLeg=1;
    const path=steps[id];
@@ -786,7 +786,7 @@ function createStage(){
    else if(!index&&age<19&&!mobile)hint='C ／ Q　ブレイジングスター　　 方向キーで進路を指定';
    else if(!focus)hint='✧　撃破　✧';
   }else if(section.card&&age<3.2&&section.id!=='dream')hint='✧　スペル取得に挑戦中';
-  else if(practice&&!mobile)hint='R　この区間をやり直す';
+  else if(practice&&!mobile)hint=game.own?'R　この弾幕をやり直す':'R　この区間をやり直す';
   if(invoked||failed)if(hint.includes('挑戦中'))hint='';
   if(t-starAt>=fallTime&&t-starAt<fallTime+2.36){speaker='魔理沙';words='おっ、今のはでかいぞ。';hint=''}
   call.hidden=!titleText||strength<=0;
@@ -826,7 +826,7 @@ function createStage(){
   mode=which;game.playing=false;keys.clear();endPointer();hold=null;laserTap=false;
   updateWind();music.silence();document.activeElement?.blur();
   $('cover').hidden=false;$('cover').classList.add('modal');
-  $('splash').hidden=true;$('panel').hidden=false;hud.hidden=true;
+  $('splash').hidden=true;$('panel').hidden=false;$('cover').classList.remove('workshop');workshop.close();hud.hidden=true;
   text('panelTitle',heading);text('panelTag',tag);$('explain').innerHTML=description;
   menuEl.replaceChildren();menuEl.classList.toggle('many',actions.length>6);
   for(const [label,shortcut,fn] of actions){
@@ -838,14 +838,37 @@ function createStage(){
   $('footerKeys').textContent=menuKeys;
  }
  function titleMenu(){
-  mode='title';game.playing=false;music.silence();homeWorld();background=true;game.travel=game.red=game.eclipse=0;game.gates=2;
-  $('cover').hidden=false;$('cover').classList.remove('modal');$('splash').hidden=false;
+  mode='title';game.playing=false;game.own=null;music.silence();homeWorld();workshop.close();background=true;game.travel=game.red=game.eclipse=0;game.gates=2;
+  $('cover').hidden=false;$('cover').classList.remove('modal','workshop');$('splash').hidden=false;
   $('panel').hidden=hud.hidden=true;$('controls').hidden=false;
   $('footerKeys').textContent=menuKeys;
   setMenu([...$('startMenu').children]);
   let record=0;try{record=Number(localStorage.getItem(scoreKey))}catch{}
   text('record',record?'HI SCORE　'+scoreText(record):'');
  }
+ const workshop=createWorkshop({fly:flyOwn,leave:titleMenu,sound});
+ function openWorkshop(given){
+  titleMenu();mode='workshop';setMenu([]);
+  $('cover').classList.add('workshop');workshop.open(given);
+ }
+ // 霊夢戦の二つ目の区間と同じ場所で、描いた弾幕だけを放つ。
+ function flyOwn({name,steps}){
+  workshop.close();
+  game.own={name,steps:steps.filter(s=>s.dots.length),section:{zone:3,name,id:'own',hp:620,duration:60,card:true}};
+  start(5,true);
+ }
+ function openGift(){
+  const given=decodeDanmaku(location.hash.startsWith('#d=')?location.hash.slice(3):'');
+  if(!given||!given.steps.some(s=>s.dots.length))return false;
+  titleMenu();
+  show('gift','弾幕工房',given.name,'<p>だれかが描いた弾幕が届きました。<br>この中を飛べます。描き足して、自分の弾幕にもできます。</p>',[
+   ['この弾幕の中を飛ぶ','Z / ENTER',()=>flyOwn(given)],
+   ['描き足す','',()=>openWorkshop(given)],
+   ['タイトルへ','X / Esc',titleMenu]
+  ]);
+  return true;
+ }
+ const reselect=()=>game.own?openWorkshop():practiceMenu();
  function practiceMenu(){
   show('training','PRACTICE','区間練習','選んだ区間を繰り返せます。'+(mobile?'':'R でやり直し。'),[
    ...route.map((s,i)=>[(i+1).toString().padStart(2,'0')+'　'+s.name,parts[s.zone],()=>start(i,true)]),
@@ -880,8 +903,8 @@ function createStage(){
   show('pause','PAUSE　／　'+parts[section.zone],section.name,
    '残り '+lives+'　　かすり '+grazes+'　　スペル取得 '+won+(mobile?'':'<br>Z ／ 左クリック　射撃　　 X ／ 中クリック　マスパ'),[
     ['飛行を続ける','X / Esc',resume],['操作方法','',controls],
-    [practice?'この区間をやり直す':bossRun?'霊夢戦をやり直す':'一面の最初から','',()=>start(session,practice)],
-    [practice?'区間を選び直す':'タイトルへ','',practice?practiceMenu:titleMenu]
+    [game.own?'この弾幕をやり直す':practice?'この区間をやり直す':bossRun?'霊夢戦をやり直す':'一面の最初から','',()=>start(session,practice)],
+    [game.own?'弾幕を描き直す':practice?'区間を選び直す':'タイトルへ','',practice?reselect:titleMenu]
    ]);
  }
  function resume(){
@@ -890,15 +913,15 @@ function createStage(){
  }
  function finish(ok){
   const time=floor(elapsed/60)+' 分 '+String(floor(elapsed%60)).padStart(2,'0')+' 秒';
-  const tag=practice?'PRACTICE':bossRun?'BOSS RUSH':'STAGE　01';
-  const title=ok?practice?'練習終了':bossRun?'霊夢戦突破':'一面クリア':'飛行失敗';
+  const tag=game.own?'弾幕工房':practice?'PRACTICE':bossRun?'BOSS RUSH':'STAGE　01';
+  const title=ok?game.own?'飛行終了':practice?'練習終了':bossRun?'霊夢戦突破':'一面クリア':'飛行失敗';
   const label=practice?section.name:ok?'湖上の星詣で':parts[section.zone]+'　'+section.name;
   const attempts=practice?'':'　　再挑戦 '+continues+' 回';
   const result='<p>'+label+'</p><p><b>SCORE　'+scoreText(points)+'</b>　　'+time+'</p><p>撃破 '+cleared+'　　かすり '+grazes+'　　被弾 '+misses+attempts+'<br>スペル取得 '+won+(practice?'':' ／ '+(bossRun?4:5))+'　　時間切れ '+ranOut+'</p>';
   const buttons=[];
   if(!ok&&!practice)buttons.push(['ここから再挑戦','残り 6 で再開',()=>start(index,false,true)]);
-  buttons.push([practice?'もう一度練習':bossRun?'霊夢戦をもう一度':'一面をもう一度','R',()=>start(session,practice)]);
-  if(practice)buttons.push(['区間を選び直す','P',practiceMenu]);
+  buttons.push([game.own?'もう一度飛ぶ':practice?'もう一度練習':bossRun?'霊夢戦をもう一度':'一面をもう一度','R',()=>start(session,practice)]);
+  if(practice)buttons.push([game.own?'弾幕を描き直す':'区間を選び直す','P',reselect]);
   buttons.push(['タイトルへ','X / Esc',titleMenu]);
   show(ok?'clear':'over',tag+(ok?'　／　CLEAR':'　／　CONTINUE'),title,result,buttons);
  }
@@ -926,6 +949,7 @@ function createStage(){
  }
  function keydown(e){
   const k=e.code;
+  if(mode==='workshop'){workshop.keydown(e);return true}
   if(mode!=='play'&&e.target.tagName==='BUTTON'&&(k==='Enter'||k==='Space')&&e.target.matches(':focus-visible'))return true;
   if(k==='Tab'&&mode!=='play')return true;
   if(k.startsWith('Arrow')||k==='Space'||k==='Enter')e.preventDefault();
@@ -947,7 +971,8 @@ function createStage(){
   else if(k==='Escape'||k==='KeyX'){
    if(mode==='pause')resume();else if(mode==='help')previousMenu();else titleMenu();
   }else if(mode==='title'&&k==='KeyB')start(4);
-  else if((mode==='title'||mode==='clear'||mode==='over')&&k==='KeyP')practiceMenu();
+  else if((mode==='title'||mode==='clear'||mode==='over')&&k==='KeyP')reselect();
+  else if(mode==='title'&&k==='KeyO')openWorkshop();
   else if((mode==='clear'||mode==='over')&&k==='KeyR')start(session,practice);
   return true;
  }
@@ -963,6 +988,8 @@ function createStage(){
  $('start').onclick=()=>start();
  $('bossStart').onclick=()=>start(4);
  $('training').onclick=practiceMenu;
+ $('craft').onclick=()=>openWorkshop();
+ addEventListener('hashchange',openGift);
  $('controls').onclick=controls;
  $('pause').onclick=pause;
  $('audio').onclick=cycleAudio;
@@ -970,7 +997,8 @@ function createStage(){
  $('lab').onclick=()=>{location.hash='lab';location.reload()};
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.playing)pause()});
  Object.assign(game,{sky,foes,simulate,render,start,getState:()=>({mode,index,age,elapsed,hp,lives,grazes,points,misses,cleared,won,ranOut,ending,continues,practice,bossRun,furnaceAngle})});
- titleMenu();audioLabel();
+ if(!openGift())titleMenu();
+ audioLabel();
  return game;
 }
 

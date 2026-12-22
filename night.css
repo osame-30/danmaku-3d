@@ -131,3 +131,51 @@ main:fullscreen #screen span{display:none}
 #hud[data-speaker] #pause{z-index:2}
 #danger{box-shadow:inset 0 0 9cqw #f01842;opacity:0}
 @media(prefers-reduced-motion:reduce){#night *{transition:none!important}}
+/* 弾幕工房 */
+#cover.workshop{background:linear-gradient(90deg,#03051af2,#070a2be0 60%,#080a26c4)}
+#cover.workshop>:not(#workshop){display:none!important}
+#workshop{position:absolute;inset:0;font:1.2cqw/1.5 Georgia,"Yu Gothic UI",Meiryo,sans-serif;letter-spacing:.06em}
+#workshop canvas{position:static;pointer-events:auto}
+#workshop p{margin:0}
+#workshop header{position:absolute;display:flex;align-items:center;gap:2cqw;left:3.5cqw;right:3.5cqw;top:1.7cqw;bottom:auto}
+#workshop h2{font:500 2.5cqw/1.3 var(--mincho);letter-spacing:.16em;color:var(--gold);margin:0;white-space:nowrap}
+#wsName{flex:1;min-width:0;font:500 1.9cqw/1.4 var(--mincho);letter-spacing:.08em;color:var(--paper);background:none;border:0;border-bottom:1px solid #94bef966;padding:.25cqw .5cqw;border-radius:0;user-select:text;-webkit-user-select:text}
+#wsName:focus{outline:none;border-color:var(--gold)}
+#night #workshop button{font-size:1.2cqw;letter-spacing:.06em;padding:.42cqw .8cqw;border:1px solid #94bef94d;background:#0a1233a8;white-space:nowrap}
+#night #workshop button:hover{border-color:#ffda9a}
+#night #workshop button[aria-pressed=true]{color:#1b1230;background:var(--gold);border-color:var(--gold);text-shadow:none}
+#night #workshop button:disabled{opacity:.35;cursor:default}
+#workshop :is(button,input):focus-visible{outline:2px solid var(--gold)}
+.wsRow{display:flex;flex-wrap:wrap;gap:.45cqw;margin-top:.6cqw}
+#wsDraw{position:absolute;left:3.5cqw;top:6.6cqw;width:39cqw}
+#wsPad{display:block;width:39cqw;height:39cqw;border-radius:50%;background:radial-gradient(#10194680,#060926d9 70%);box-shadow:0 0 0 1px #94bef955,0 0 3cqw #4c62d433;cursor:crosshair;touch-action:none}
+#wsHint{position:absolute;top:11cqw;width:100%;text-align:center;font-size:1.5cqw;color:#dbe6ff;pointer-events:none}
+#wsDraw .wsRow{justify-content:center}
+#wsTune{position:absolute;left:45.5cqw;top:6.9cqw;width:23.5cqw}
+#wsDials{display:grid;gap:.5cqw;margin-top:1.1cqw}
+#wsDials span{width:6.3cqw;flex:none;color:#c7d5f4}
+#wsDials label,.wsPick{display:flex;align-items:center;gap:.3cqw}
+.wsPick{flex-wrap:wrap}
+#night #workshop .wsPick button{padding:.3cqw .55cqw;font-size:1.1cqw}
+[data-dial=depth]{display:grid!important;grid-template-columns:6.3cqw repeat(3,auto)}
+[data-dial=depth] button:nth-of-type(3n+1){grid-column:2}
+#night #workshop [data-dial=color] button{width:1.55cqw;height:1.55cqw;padding:0;border-radius:50%;background:var(--ink);border:1px solid #0008}
+#night #workshop [data-dial=color] button[aria-pressed=true]{box-shadow:0 0 0 .16cqw #0a1030,0 0 0 .36cqw var(--gold)}
+#wsDials input{flex:1;min-width:0;accent-color:#ffdda2;margin:0}
+#wsDials output{width:2cqw;text-align:right;font-variant-numeric:tabular-nums}
+#wsSide{position:absolute;left:71.5cqw;top:6.9cqw;width:25cqw;display:flex;flex-direction:column;gap:.8cqw}
+#wsView{display:block;width:25cqw;height:17.2cqw;background:#03041499;box-shadow:0 0 0 1px #94bef940}
+#wsCount,#wsNote{font-size:1.1cqw;color:#c7d5f4}
+#wsNote{min-height:3cqw;color:#ffdda2}
+#night #workshop .wsFly{font:500 1.75cqw/1.4 var(--mincho);padding:.9cqw;color:#241632;background:linear-gradient(90deg,#ffcf82,#ffeec4);border-color:#fff2cf;text-shadow:none}
+#wsRecent:not(:empty)::before{content:"前に飛んだ弾幕";width:100%;font-size:1.05cqw;color:#c7d5f4}
+#night #workshop #wsRecent button{max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:1.05cqw}
+#wsRecent{margin-top:0;max-height:9cqw;overflow:hidden}
+@media(pointer:coarse){
+ #workshop,#night #workshop button,#night #workshop .wsPick button{font-size:1.55cqw}
+ #night #workshop button,#night #workshop .wsPick button{padding:.5cqw .95cqw}
+ #wsDials{gap:.42cqw;margin-top:.8cqw}
+ #night #workshop [data-dial=color] button{width:2.15cqw;height:2.15cqw;padding:0}
+ #wsDraw,#wsPad{width:36cqw}#wsPad{height:36cqw}
+ #wsTune{left:41.5cqw;width:28.5cqw}
+}

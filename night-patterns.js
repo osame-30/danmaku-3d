@@ -331,7 +331,15 @@ function nightSky(game){
   }
   return k%3===2?2.3:1.58;
  }
- const score={butterfly,wings,redWhite,duality:k=>launch(k,false),fans,constellation,needles,dream:k=>launch(k,true),mirror};
+ // 弾幕工房で描いた形。矢を順に放つ。
+ function own(k){
+  const {steps}=game.own,s=steps[k%steps.length];
+  const w=wave(origin,s.aim===1||s.aim===2&&k%2?1.4:0,5.2);
+  w.speed*=paceOf(s);
+  for(const d of danmakuShots(s,k))shot(w,d.x,d.y,d.z,d.c,d.r,d.icon,d.spin,d.angle);
+  return gapOf(s);
+ }
+ const score={own,butterfly,wings,redWhite,duality:k=>launch(k,false),fans,constellation,needles,dream:k=>launch(k,true),mirror};
  function cast(id,age,progress){
   if(age<next)return;
   late=progress>.51;

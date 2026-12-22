@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const here=import.meta.dirname,from=process.argv[2]??join(here,'../danmaku-depth');
-const files=['night.css','night.js','night-art.js','night-music.js','night-patterns.js','night-rig.js','night-tracks.js','shrine-pixel.js'];
+const files=['night.css','night.js','night-art.js','night-music.js','night-patterns.js','night-rig.js','night-tracks.js','night-workshop.js','shrine-pixel.js'];
 const read=name=>readFileSync(join(from,name),'utf8').replaceAll('\r\n','\n');
 
 let page=read('星渡り-虹星夜行.html');
