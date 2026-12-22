@@ -174,7 +174,7 @@ main:fullscreen #screen span{display:none}
 @media(pointer:coarse){
  #workshop,#night #workshop button,#night #workshop .wsPick button{font-size:1.55cqw}
  #night #workshop button,#night #workshop .wsPick button{padding:.5cqw .95cqw}
- #wsDials{gap:.42cqw;margin-top:.8cqw}
+ #wsDials{gap:.2cqw;margin-top:.5cqw}
  #night #workshop [data-dial=color] button{width:2.15cqw;height:2.15cqw;padding:0}
  #wsDraw,#wsPad{width:36cqw}#wsPad{height:36cqw}
  #wsTune{left:41.5cqw;width:28.5cqw}

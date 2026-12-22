@@ -2,23 +2,41 @@
 // 作品は短い文字列（URL の #d= の後ろ）だけで表す。中身は数と名前で、プログラムは含まない。
 const inks=[[255,37,83],[255,183,54],[255,232,81],[36,255,148],[43,200,255],[114,98,255],[255,94,213],[255,243,214]];
 // [項目, 表示, 最小, 最大, 初期値, 選択肢の名前]。並び順は共有URLの並びなので、変えると古いURLが読めなくなる。
+// 版1のURLには最後の「途中で」がない。どの矢も「そのまま」なら、今も版1で書く。
 const dials=[
  ['copies','並べる数',1,12,6],['mirror','鏡うつし',0,1,0,['なし','あり']],
  ['color','色',0,8,4,['紅','橙','黄','緑','空','藍','桃','白','虹']],
  ['kind','弾',0,3,0,['丸','星','札','針']],
  ['depth','立体',0,5,1,['平ら','つぼみ','さかずき','さざ波','描いた順','天球']],
  ['size','大きさ',1,10,6],['rows','重ね',1,4,1],['spin','回転',-5,5,1],['turn','ずらし',0,9,2],
- ['speed','速さ',1,9,5],['gap','間',1,9,4],['aim','狙い',0,2,0,['正面','先回り','交互']]
+ ['speed','速さ',1,9,5],['gap','間',1,9,4],['aim','狙い',0,2,0,['正面','先回り','交互']],
+ ['change','途中で',0,2,0,['そのまま','止まる','はじける']]
 ];
+const dialsOf=version=>version===1?dials.slice(0,-1):dials;
 const maxSteps=4,maxDots=96,shareLimit=1400;
 const gapOf=s=>.3+.25*s.gap,paceOf=s=>.55+.09*s.speed;
+// 「途中で」変わる所。速さ1の弾が自機に届くまでが約2.13なので、道のりの半分弱。
+const bendAt=.96,holdFor=.75;
+// 放って age 秒後までに進む道のり。本編と見本で同じ式を使う。
+function reach(s,age){
+ const pace=paceOf(s),q=pace*age;
+ if(!s.change||q<bendAt)return q;
+ return bendAt+(s.change===2?.78*(q-bendAt):1.7*pace*max(0,age-bendAt/pace-holdFor));
+}
+const holding=(s,age)=>s.change===1&&age>=bendAt/paceOf(s)&&age<bendAt/paceOf(s)+holdFor;
+const chill=c=>mix(c,[214,240,255],.72);
+// はじけた弾の散る向き。正四面体の頂点を、弾ごとに回して使う。
+const shards=i=>[0,1,2,3].map(j=>{
+ const a=i*2.4+j*TAU/3;
+ return j===3?[0,0,-.27]:[.255*cos(a),.255*sin(a),.09];
+});
 const blankStep=()=>({...Object.fromEntries(dials.map(d=>[d[0],d[4]])),dots:[]});
 const cleanName=s=>[...String(s).replace(/[<>&"'`\p{C}]/gu,'').trim()].slice(0,16).join('')||'名もなき弾幕';
 
 function encodeDanmaku({name,steps}){
- const bytes=[1,steps.length];
+ const version=steps.some(s=>s.change)?2:1,bytes=[version,steps.length];
  for(const s of steps){
-  for(const [key,,low] of dials)bytes.push(s[key]-low);
+  for(const [key,,low] of dialsOf(version))bytes.push(s[key]-low);
   bytes.push(s.dots.length);
   for(const [x,y] of s.dots)bytes.push(x+50,y+50);
  }
@@ -32,12 +50,13 @@ function decodeDanmaku(code){
   const bytes=Uint8Array.from(atob(code.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
   let i=0;
   const take=()=>{if(i>=bytes.length)throw Error('short');return bytes[i++]};
-  if(take()!==1)return null;
+  const version=take();
+  if(version!==1&&version!==2)return null;
   const count=take(),steps=[];
   if(count<1||count>maxSteps)return null;
   for(let n=0;n<count;n++){
-   const s={dots:[]};
-   for(const [key,,low,high] of dials)s[key]=min(high,low+take());
+   const s=blankStep();
+   for(const [key,,low,high] of dialsOf(version))s[key]=min(high,low+take());
    const dots=take();
    if(dots>maxDots)return null;
    for(let j=0;j<dots;j++)s.dots.push([min(100,take())-50,min(100,take())-50]);
@@ -51,7 +70,7 @@ function decodeDanmaku(code){
 function danmakuShots(s,k){
  const out=[],sides=s.mirror+1,arms=s.copies*sides*s.rows;
  // 画面が埋まらず、スマホでも動く数に抑える。どの枝からも同じ点を間引くので、対称は崩れない。
- const n=min(s.dots.length,floor(min(320,480*gapOf(s))/arms));
+ const n=min(s.dots.length,max(1,floor(min(320,480*gapOf(s))/(s.change===2?3:1)/arms)));
  const scale=.16+.105*s.size,twist=k*s.turn*.11;
  for(let j=0;j<n;j++){
   const i=floor(j*s.dots.length/n),[px,py]=s.dots[i],r0=hypot(px,py)/50,a0=Math.atan2(py,px),f=i/max(1,s.dots.length-1);
@@ -89,7 +108,7 @@ function surprise(){
  const names=Object.keys(shapes),first=pick(names),second=pick(names.filter(n=>n!==first)),hue=from(0,6);
  return {name:pick(['夢','星','月','水','花','幻'])+'符「'+pick(['宵','銀河','湖上','夜明け','万華','流れ'])+'の'+first+'」',steps:[
   {...blankStep(),dots:shapeDots(first,from(26,44)),copies:pick([1,3,4,5,6]),mirror:from(0,1),color:pick([hue,hue,8]),kind:from(0,2),depth:from(0,4),size:from(6,10),rows:from(1,2),spin:pick([-3,-2,-1,1,2,3]),turn:from(1,6),speed:from(4,6),gap:from(3,5)},
-  {...blankStep(),dots:shapeDots(second,from(18,32)),copies:pick([2,3,5,6,8]),color:(hue+from(2,5))%7,kind:from(0,3),depth:from(1,5),size:from(4,9),spin:pick([-3,-2,2,3]),turn:from(2,8),speed:from(4,7),gap:from(4,6),aim:from(0,2)}
+  {...blankStep(),dots:shapeDots(second,from(18,32)),copies:pick([2,3,5,6,8]),color:(hue+from(2,5))%7,kind:from(0,3),depth:from(1,5),size:from(4,9),spin:pick([-3,-2,2,3]),turn:from(2,8),speed:from(4,7),gap:from(4,6),aim:from(0,2),change:from(0,2)}
  ]};
 }
 const firstDanmaku=()=>({name:'星符「はじめての花」',steps:[
@@ -145,9 +164,10 @@ function createWorkshop({fly,leave,sound}){
   if(!begun){begun=time;next=time;fired=0;flight=[]}
   if(steps.length&&time>=next){
    const s=steps[fired%steps.length];
-   flight.push({start:time,pace:11.3*paceOf(s),shots:danmakuShots(s,fired)});fired++;next=time+gapOf(s);
+   flight.push({start:time,s,shots:danmakuShots(s,fired)});fired++;next=time+gapOf(s);
   }
-  flight=flight.filter(w=>time-w.start<3.1);
+  const lifeOf=w=>w.s.change===1?4:3.1;
+  flight=flight.filter(w=>time-w.start<lifeOf(w));
   q.globalCompositeOperation='source-over';q.globalAlpha=1;q.clearRect(0,0,640,440);q.globalCompositeOperation='lighter';
   const turn=1.12*smooth(.1,.9,.5-.5*cos((time-begun)*.55)),tilt=.2*turn;
   const put=(x,y,z)=>{
@@ -156,10 +176,14 @@ function createWorkshop({fly,leave,sound}){
   };
   const boss=put(0,0,0);bead(q,boss[0],boss[1],boss[2]*1.5,[255,94,120],.9);
   for(const w of flight){
-   const f=time-w.start,r=w.pace*f,k=smooth(0,.2,f)*smooth(3.1,2.4,f);
-   for(const d of w.shots){
-    const a=d.spin*f,p=put((d.x*cos(a)-d.y*sin(a))*r,(d.x*sin(a)+d.y*cos(a))*r,d.z*r);
-    if(p)bead(q,p[0],p[1],clamp(p[2]*.66,3.4,20),d.c,k);
+   const age=time-w.start,far=reach(w.s,age),f=far/paceOf(w.s),r=11.3*far,end=lifeOf(w),k=smooth(0,.2,age)*smooth(end,end-.7,age);
+   const split=w.s.change===2&&far>bendAt,still=holding(w.s,age),out=11.3*(far-bendAt);
+   for(const [i,d] of w.shots.entries()){
+    const a=d.spin*f,x=(d.x*cos(a)-d.y*sin(a))*r,y=(d.x*sin(a)+d.y*cos(a))*r;
+    for(const e of split?shards(i):[[0,0,0]]){
+     const p=put(x+e[0]*out,y+e[1]*out,d.z*r+e[2]*out);
+     if(p)bead(q,p[0],p[1],clamp(p[2]*(split?.5:.66),3.4,20),still?chill(d.c):d.c,k);
+    }
    }
   }
  }
@@ -179,7 +203,7 @@ function createWorkshop({fly,leave,sound}){
    if(names)root.querySelectorAll(`[data-dial=${key}] button`).forEach((b,i)=>b.setAttribute('aria-pressed',i===s[key]));
    else{const row=root.querySelector(`[data-dial=${key}]`);row.querySelector('input').value=s[key];row.querySelector('output').textContent=s[key]}
   }
-  $('wsCount').textContent=s.dots.length?`この矢の弾　${shots}`:'まだ形がありません';
+  $('wsCount').textContent=s.dots.length?`この矢の弾　${shots}${s.change===2?`　→　${shots*4}`:''}`:'まだ形がありません';
   root.querySelector('[data-do=undo]').disabled=!past.length;
   root.querySelectorAll('[data-do=fly],[data-do=share]').forEach(b=>b.disabled=!work.steps.some(s=>s.dots.length));
   $('wsRecent').replaceChildren(...recent.map(code=>{

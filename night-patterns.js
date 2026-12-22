@@ -333,11 +333,39 @@ function nightSky(game){
  }
  // 弾幕工房で描いた形。矢を順に放つ。
  function own(k){
-  const {steps}=game.own,s=steps[k%steps.length];
-  const w=wave(origin,s.aim===1||s.aim===2&&k%2?1.4:0,5.2);
+  const {steps}=game.own,s=steps[k%steps.length],lead=s.aim===1||s.aim===2&&k%2?1.4:0;
+  const w=wave(origin,lead,[5.2,5.9,4.6][s.change]);
   w.speed*=paceOf(s);
+  if(s.change)Object.assign(w,{own:s,lead:lead/2,phase:0});
   for(const d of danmakuShots(s,k))shot(w,d.x,d.y,d.z,d.c,d.r,d.icon,d.spin,d.angle);
   return gapOf(s);
+ }
+ // 工房の「途中で」。止まる、狙い直して再加速する、はじける。変わる瞬間に一度ずつ通る。
+ function change(w,age){
+  const s=w.own,still=holding(s,age),from=w.speed*bendAt/paceOf(s);
+  if(w.phase===0&&age>=bendAt/paceOf(s)){
+   w.phase=1;
+   if(s.change===1)for(const d of w.dots){d.hue=d.c;d.c=chill(d.c)}
+   else{
+    w.from=from;game.sound('launch',beat%7);
+    w.dots=w.dots.flatMap((d,i)=>{
+     if(d.spent||!d.old)return [];
+     if(i%4===0)burst(d.old,d.c,.5,5);
+     return shards(i).map(kick=>({...d,kick,r:d.r*.86,near:false,old:[...d.old]}));
+    });
+   }
+  }
+  if(w.phase===1&&s.change===1&&!still){
+   w.phase=2;w.from=from;game.sound('launch',beat%7);
+   for(const d of w.dots)d.c=d.hue;
+   // 隊列の中心が、再加速した瞬間の自機へ届くようにずらす。そのあとは追わない。
+   const range=length3(add(position(),w.source,-1)),goal=mul(aim(w.source,w.lead).a,range),along=scalar(goal,w.a);
+   if(along>from+2){
+    const side=add(goal,w.a,-along),size=length3(side);
+    w.shift=mul(side,min(1/(along-from),.6/max(.001,size)));
+   }
+  }
+  return reach(s,age)/paceOf(s);
  }
  const score={own,butterfly,wings,redWhite,duality:k=>launch(k,false),fans,constellation,needles,dream:k=>launch(k,true),mirror};
  function cast(id,age,progress){
@@ -373,13 +401,15 @@ function nightSky(game){
    const w=waves[i],{source,u,v,a}=w,age=t-w.start;
    if(age>w.life){waves.splice(i,1);continue}
    const pause=w.lock?min(w.lock,max(0,age-.63)):0;
-   const f=age-pause,r=w.speed*f;
+   const f=w.own?change(w,age):age-pause,r=w.speed*f,past=w.from?max(0,r-w.from):0;
    w.fade=smooth(0,.24,age)*smooth(w.life,w.life-.96,age);
    for(const d of w.dots){
     if(d.spent)continue;
     const angle=d.spin*f,co=cos(angle),si=sin(angle);
-    const h=(d.x*co-d.y*si)*r,k=(d.x*si+d.y*co)*r,l=d.z*r;
-    const x=source[0]+u[0]*h+v[0]*k+a[0]*l,y=source[1]+u[1]*h+v[1]*k+a[1]*l,z=source[2]+u[2]*h+v[2]*k+a[2]*l;
+    let h=(d.x*co-d.y*si)*r,k=(d.x*si+d.y*co)*r,l=d.z*r;
+    if(d.kick){h+=d.kick[0]*past;k+=d.kick[1]*past;l+=d.kick[2]*past}
+    let x=source[0]+u[0]*h+v[0]*k+a[0]*l,y=source[1]+u[1]*h+v[1]*k+a[1]*l,z=source[2]+u[2]*h+v[2]*k+a[2]*l;
+    if(w.shift){x+=w.shift[0]*past;y+=w.shift[1]*past;z+=w.shift[2]*past}
     d.spinAngle=angle+d.angle;
     if(y<lake-.12){d.old=null;continue}
     if(power>.24&&inBeam(x,y,z,power)){d.spent=true;continue}
