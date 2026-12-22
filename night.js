@@ -30,7 +30,7 @@ function createStage(){
  let starAt=Infinity;
  const names=['星明かりの湖','宵の星蝶','灯籠の参道','博麗霊夢'];
  const parts=['道中　前半','中ボス','道中　後半','最終決戦'];
- const game={route,own:null,playing:false,maiden:false,road:false,second:false,gates:1,travel:0,red:0,eclipse:0,group:0,
+ const game={route,maxLives:1,own:null,playing:false,maiden:false,road:false,second:false,gates:1,travel:0,red:0,eclipse:0,group:0,
   get canFire(){return !ending&&age>=0&&(!game.road||!!focus)},
   get gather(){return !game.road&&!ending?(age<0?smooth(-1.1,-.15,age):sky.charge(age)):0},
   frame,move,followRoad,blendView,counter,hit,hurt,graze,sound,keydown,underCursor,aimAt,intercept,paintGate};
@@ -38,7 +38,7 @@ function createStage(){
  let mode='title',section=route[0],index=0,entered=0,activeAt=0,elapsed=0,ending=0;
  let panX=0,panY=0,focusAt=-1;
  let focus=null,groupStart=0,groupEnd=0,groupBasis=null;
- let hp=0,lives=6,points=0,misses=0,cleared=0,bonus=0,continues=0,won=0,ranOut=0,failed=false;
+ let hp=0,lives=1,points=0,misses=0,cleared=0,bonus=0,continues=0,won=0,ranOut=0,failed=false;
  let practice=false,bossRun=false,session=0,checkpoint,age=0,heal=0,invoked=false;
  let titleClock=0,note='',noteUntil=-1,previousMenu,menu=[],selected=0,oldLives=-1,oldScore=-1;
  let report='',timeStop=false,background=true;
@@ -71,10 +71,10 @@ function createStage(){
   startWind();wind?.audio.resume();
   if(!fromSave){
    practice=exercise;bossRun=i===4&&!exercise;session=i;
-   lives=6;continues=points=misses=cleared=won=elapsed=ranOut=0;
+   lives=game.maxLives;continues=points=misses=cleared=won=elapsed=ranOut=0;
   }else{
    points=checkpoint.points;cleared=checkpoint.cleared;won=checkpoint.won;
-   continues++;lives=6;
+   continues++;lives=game.maxLives;
   }
   homeWorld();
   if(fromSave)grazes=checkpoint.grazes;
@@ -164,7 +164,7 @@ function createStage(){
   }
   for(const f of foes)sky.burst(f.pos,f.color,.69,14);
   foes.length=0;focus=null;sky.clear(big?1.05:.58);
-  if(!practice&&(index===2||index===3)&&lives<6){lives++;heal=1}
+  if(!practice&&(index===2||index===3)&&lives<game.maxLives){lives++;heal=1}
   points+=bonus;
   report=game.road?'撃破　'+(cleared-checkpoint.cleared)+' 体':!killed?'時間切れ　・　回避成功':
     section.card&&!failed&&!invoked?'スペル取得　＋'+bonus.toLocaleString('ja-JP'):'撃破　＋'+bonus.toLocaleString('ja-JP');
@@ -743,7 +743,7 @@ function createStage(){
   const final=index===route.length-1;
   if(points!==oldScore){text('score',scoreText(points));oldScore=points}
   if(lives!==oldLives){
-   $('lives').innerHTML='✦'.repeat(lives)+'<i>'+'✧'.repeat(6-lives)+'</i>';
+   $('lives').innerHTML='✦'.repeat(lives)+'<i>'+'✧'.repeat(max(0,game.maxLives-lives))+'</i>';
    $('lives').setAttribute('aria-label','残り '+lives);oldLives=lives;
   }
   text('graze','かすり  '+grazes+(game.road?'　撃破  '+(cleared-checkpoint.cleared):''));
@@ -896,7 +896,7 @@ function createStage(){
    <p>自機中央の白い点が当たり判定。かすりで加点。<br>
    マスタースパークは光に触れた弾を消します。<br>
    <b>スペル取得</b>　被弾・マスパなしで時間内に大技を撃破。<br>
-   時間切れまでかわしても次に進めます。中ボス後と道中後半の終わりに１回復。</p>`,[['戻る','X / Esc',previousMenu]]);
+   時間切れまでかわしても次に進めます。${game.maxLives>1?'中ボス後と道中後半の終わりに１回復。':'被弾は一度きり。当たったところから再挑戦できます。'}</p>`,[['戻る','X / Esc',previousMenu]]);
  }
  function pause(){
   if(mode==='play'){timeStop=frozen}
@@ -919,7 +919,7 @@ function createStage(){
   const attempts=practice?'':'　　再挑戦 '+continues+' 回';
   const result='<p>'+label+'</p><p><b>SCORE　'+scoreText(points)+'</b>　　'+time+'</p><p>撃破 '+cleared+'　　かすり '+grazes+'　　被弾 '+misses+attempts+'<br>スペル取得 '+won+(practice?'':' ／ '+(bossRun?4:5))+'　　時間切れ '+ranOut+'</p>';
   const buttons=[];
-  if(!ok&&!practice)buttons.push(['ここから再挑戦','残り 6 で再開',()=>start(index,false,true)]);
+  if(!ok&&!practice)buttons.push(['ここから再挑戦','残り '+game.maxLives+' で再開',()=>start(index,false,true)]);
   buttons.push([game.own?'もう一度飛ぶ':practice?'もう一度練習':bossRun?'霊夢戦をもう一度':'一面をもう一度','R',()=>start(session,practice)]);
   if(practice)buttons.push([game.own?'弾幕を描き直す':'区間を選び直す','P',reselect]);
   buttons.push(['タイトルへ','X / Esc',titleMenu]);
