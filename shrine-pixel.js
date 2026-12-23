@@ -219,6 +219,7 @@ function shrineTile(gl,program){
    gl_Position=vec4((tile.xy+q)/vec2(480.,270.)-1.,0.,1.);
   }`,`
   uniform sampler2D cells;
+  uniform vec4 tone;
   in vec2 uv;
   out vec4 result;
   vec4 cell(vec2 step){return textureLod(cells,uv+step/64.,2.);}
@@ -229,9 +230,12 @@ function shrineTile(gl,program){
    float coverage=smoothstep(.14,.68,max(edge,c.a));
    if(coverage<.01)discard;
    vec3 rgb=floor(c.rgb/max(c.a,.01)*12.+.5)/12.;
-   result=vec4(mix(vec3(.16,.075,.18),rgb,smoothstep(.24,.74,c.a)),coverage);
+   rgb=mix(vec3(.16,.075,.18),rgb,smoothstep(.24,.74,c.a));
+   rgb=mix(vec3(dot(rgb,vec3(.213,.715,.072))),rgb,tone.x)*tone.y;
+   rgb=clamp((rgb-.5)*tone.z+.5,0.,1.);
+   result=vec4(mix(rgb,1.-rgb,tone.w),coverage);
   }`);
- const tile=gl.getUniformLocation(print,'tile');
+ const tile=gl.getUniformLocation(print,'tile'),tone=gl.getUniformLocation(print,'tone');
  gl.useProgram(print);gl.uniform1i(gl.getUniformLocation(print,'cells'),5);
  const pixelRig=makeShrinePixel(gl,program);
  return function drawTile(){
@@ -246,6 +250,7 @@ function shrineTile(gl,program){
    gl.useProgram(print);
    const lift=height*(.026*sin(3.18*t)+.036*gathering());
    gl.uniform3f(tile,boss.x,H-boss.y+lift,height*64/55);
+   gl.uniform4fv(tone,(stage?.flare||calm).tone);
    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
    gl.blendFunc(gl.ONE,gl.ONE);gl.disable(gl.BLEND);gl.activeTexture(gl.TEXTURE0);

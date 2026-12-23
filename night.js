@@ -26,18 +26,40 @@ function createStage(){
   [5.1,'霊夢','で、私の分はちゃんと拾ったんでしょうね？','smirk','pout'],
   [8.55,'魔理沙','拾った星は半分こだな。お茶はそっち持ちね。','laugh','laugh']
  ];
+ const honeyStar=[255,190,58];
  const farewellAt=1.97,fallTime=1.22;
  let starAt=Infinity;
  const names=['星明かりの湖','宵の星蝶','灯籠の参道','博麗霊夢'];
  const parts=['道中　前半','中ボス','道中　後半','最終決戦'];
- const game={route,maxLives:1,own:null,playing:false,maiden:false,road:false,second:false,gates:1,travel:0,red:0,eclipse:0,group:0,
-  get canFire(){return !ending&&age>=0&&(!game.road||!!focus)},
+ const game={route,maxLives:1,breaks:true,guard:2.3,own:null,playing:false,maiden:false,road:false,second:false,gates:1,shrine:null,travel:0,red:0,eclipse:0,group:0,
+  get canFire(){return !!brink||!wounded&&!ending&&age>=0&&(!game.road||!!focus)},
+  get pose(){return pose()},
+  get broken(){return !!wounded},
+  get mend(){return wounded?clamp((t-wounded-safeTime)/mendTime,0,1):1},
   get gather(){return !game.road&&!ending?(age<0?smooth(-1.1,-.15,age):sky.charge(age)):0},
-  frame,move,followRoad,blendView,counter,hit,hurt,graze,sound,keydown,underCursor,aimAt,intercept,paintGate};
+  frame,move,followRoad,blendView,counter,hit,hurt,graze,sound,keydown,listen,get waiting(){return !!slot},get binding(){return mode==='keys'},underCursor,aimAt,intercept,paintGate};
  const sky=nightSky(game),music=nightMusic(),foes=[];
  let mode='title',section=route[0],index=0,entered=0,activeAt=0,elapsed=0,ending=0;
  let panX=0,panY=0,focusAt=-1;
  let focus=null,groupStart=0,groupEnd=0,groupBasis=null;
+ // 中破: 被弾で射撃と高速飛行を失う。生き延びれば戻り、その前にもう一度当たると終わり。
+ // brink は喰らいボムを受け付ける残り時間（実時間の秒）。その間は世界がゆっくり進む。
+ const brinkTime=.5,safeTime=1.5,mendTime=6,stopTime=.085,crashTime=1.05;
+ let wounded=0,brink=0,fall=0,struck=-10;
+ // 命中、破壊、喰らいボムからの経過（実時間の秒）と、弾に押された画面上の向き。
+ let blow=9,smash=9,saved=9,push=[0,1],warm=6;
+ // 爆発の起きた場所と、その時の画面の右・上・手前。
+ let blast=null;const puffs=[];
+ const here=()=>({at:add(origin,P),u:right,v:up,n:back,seed:misses*131+won*17+floor(points)%997});
+ // 星集め。かけらを perStar 個で星ひとつ、maxStars まで貯まる。当たった瞬間に星ひとつを放つと、被弾は帳消し。
+ const perStar=20,maxStars=3,reach=7,novaRange=36,novaTime=.62;
+ const bits=[];
+ let shine=perStar,flown=0,bitAt=-10,gotAt=-10,filledAt=-10,chain=0;
+ const stars=()=>floor(shine/perStar);
+ // 試し用。手元のファイルで開いた時だけ、L で星が減らなくなる。
+ let endless=false;
+ // 弾幕の散り方に影響しないよう、星は自前の乱数を使う。
+ let roll=0;const luck=()=>rand(++roll*1.7+.3);
  let hp=0,lives=1,points=0,misses=0,cleared=0,bonus=0,continues=0,won=0,ranOut=0,failed=false;
  let practice=false,bossRun=false,session=0,checkpoint,age=0,heal=0,invoked=false;
  let titleClock=0,note='',noteUntil=-1,previousMenu,menu=[],selected=0,oldLives=-1,oldScore=-1;
@@ -45,7 +67,7 @@ function createStage(){
  let stageLeg=0,arrival=null,secondWind=false,viewPan=null;
  const voice=$('voice'),call=$('callout'),help=$('guide'),hud=$('hud'),menuEl=$('menu');
  const drawPortraits=portraitRig(hud);
- const furnace=$('furnace').getContext('2d'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
+ const furnace=$('furnace').getContext('2d'),cracks=$('cracks'),reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
  let furnaceAngle=0;
  const menuKeys=mobile?'':'↑ ↓　選択　　 Z / ENTER　決定　　X / Esc　戻る';
  const scoreKey='hoshiwatari.stage1.score.v1';
@@ -55,17 +77,20 @@ function createStage(){
  const clampLake=p=>[p[0],max(lake+2.25,p[1]),p[2]];
  function sound(kind,pitch=0){if(audible&&wind&&!document.hidden)music.cue(wind.audio,kind,pitch)}
  function saveScore(){
-  if(practice||bossRun||continues)return;
+  if(practice||bossRun||continues||endless)return;
   try{if(points>Number(localStorage.getItem(scoreKey)))localStorage.setItem(scoreKey,String(Math.round(points)))}catch{}
  }
  function homeWorld(){
-  viewPan=null;
+  game.flare=calm;blast=null;art.style.transform=$('front').style.transform=hud.style.transform='';music.muffle(20000);
+  viewPan=game.shrine=null;
   furnaceAngle=0;
   endPointer();home();blooms.length=0;sky.reset();
   t=clock=hits=grazes=0;hitAt=grazeAt=-10;trial=5;plan(3);
   frozen=false;leveling=true;game.lastHurt=-5;noteUntil=-1;
+  wounded=brink=fall=0;struck=-10;blow=smash=saved=9;game.guard=2.3;
+  shine=endless?perStar*maxStars:perStar;bits.length=puffs.length=flown=0;bitAt=gotAt=filledAt=-10;
   birth=Infinity;foes.length=0;focus=null;phaseStart=0;game.road=false;game.maiden=false;
-  oldLives=oldScore=-1;beamAt=-10;
+  oldLives=oldScore=-1;beamAt=-10;freeLook();
  }
  function start(i=0,exercise=false,fromSave=false){
   startWind();wind?.audio.resume();
@@ -149,7 +174,7 @@ function createStage(){
  function tell(s,duration=1.1){note=s;noteUntil=t+duration}
  function complete(){
   if(ending)return;
-  ending=t;
+  ending=t;brink=0;
   const killed=!game.road&&hp<=0;
   if(!game.road&&!killed)ranOut++;
   if(!game.road&&killed){
@@ -161,6 +186,7 @@ function createStage(){
    hp=0;
    sky.burst(origin,game.maiden?rubyColor:ice,big?2.8:1.35,big?145:66);
    sound(big?'win':'break');
+   if(killed)drop(origin,10);
   }
   for(const f of foes)sky.burst(f.pos,f.color,.69,14);
   foes.length=0;focus=null;sky.clear(big?1.05:.58);
@@ -184,11 +210,142 @@ function createStage(){
   }
   enter(index+1);
  }
- function hurt(){
-  if(!game.playing||blazing()||t-game.lastHurt<2.3||ending||age<0)return;
-  game.lastHurt=hitAt=t;hits++;lives--;misses++;failed=true;
-  sound('miss');sky.burst(add(origin,P),rose,.88,30);
-  tell(lives?'被弾　・　無敵 2 秒':'被弾',.96);
+ function hurt(from){
+  if(!game.playing||brink||fall||blazing()||t-game.lastHurt<game.guard||ending||age<0)return;
+  game.lastHurt=struck=t;hitAt=clock;blow=0;
+  const x=from?scalar(from,right):0,y=from?-scalar(from,up):0,r=hypot(x,y);
+  push=r>.01?[x/r,y/r]:[misses%2?-.8:.8,.6];blast=here();
+  sound('hit');
+  if(mobile)navigator.vibrate?.([70,30,130]);
+  // 放つ星がなければ、受付の間を置かずに割れる。
+  if(game.breaks&&!wounded&&!frozen)brink=stars()?brinkTime:.13;
+  else wreck();
+ }
+ function wreck(){
+  hits++;misses++;failed=true;game.lastHurt=t;smash=0;sound('crash');
+  if(game.breaks&&!wounded){
+   wounded=t;game.guard=safeTime;frozen=false;
+   if(beamPower())beamAt=t-beamEnd;
+   releaseShots();
+   tell('中破',1.5);
+  }else{
+   lives--;game.guard=2.3;
+   if(lives>0){wounded=0;tell('被弾　・　無敵 2 秒',.96)}
+   else{fall=game.breaks?crashTime:1e-6;releaseShots()}
+  }
+ }
+ // 喰らいボム。受付中にマスパのボタンを押すか、溜めていた手を離すと、星をひとつ放って成立する。
+ function parry(){
+  if(!brink||!stars())return !!(brink||fall);
+  if(!endless)shine-=perStar;brink=0;hold=null;invoked=true;struck=hitAt=-10;saved=0;blast=here();
+  game.lastHurt=t;game.guard=safeTime;
+  sound('parry');
+  if(mobile)navigator.vibrate?.([25,40,160]);
+  return true;
+ }
+ // かけらを散らす。sure のかけらは、ひと呼吸おいて必ず魔理沙へ飛んでくる。
+ function drop(pos,n,sure=true){
+  for(let i=0;i<n;i++){
+   const a=TAU*luck(),y=luck()*1.5-.5;
+   bits.push({pos,v:sure?mul([cos(a),y,sin(a)],4+5*luck()):[sin(a)*.7,-1.5-luck(),cos(a)*.7],born:t,seed:luck()*9,pull:sure?t+.3+.3*luck():Infinity});
+  }
+ }
+ // 飛んだ道のりに応じて、進む先へ星が降る。近くを通ると吸い寄せられる。
+ function gather(before,world,dt){
+  const step=add(world,before,-1);
+  flown+=length3(step)+(game.road?dt*4:0);
+  if(flown>9&&t-bitAt>.2&&!ending&&age>=0){
+   flown=0;bitAt=t;
+   const way=length3(step)>dt*3?unit(step):mul(right,luck()<.5?-1:1),far=11+15*luck();
+   drop(add(add(add(world,way,far),game.road?[0,0,-1]:unit(add(origin,world,-1)),(game.road?16:1)+7*luck()),
+    [luck()*7-3.5,1.5+7*luck(),luck()*7-3.5]),1,false);
+  }
+  for(let i=bits.length-1;i>=0;i--){
+   const b=bits[i],gap=length3(add(world,b.pos,-1)),held=t-b.pull;
+   if(gap<reach&&held<0&&b.pull===Infinity)b.pull=t;
+   if(held>=0){
+    b.pos=mix(b.pos,world,1-exp(-dt*(3+26*held)));
+    if(gap<1.1||held>1.2){
+     bits.splice(i,1);chain=t-gotAt<1.1?chain+1:0;gotAt=t;points+=100;
+     const full=stars();shine=min(perStar*maxStars,shine+1);
+     if(stars()>full){filledAt=clock;sound('filled')}else sound('bit',chain);
+     continue;
+    }
+   }else b.pos=add(add(b.pos,b.v,dt*(b.pull<Infinity?exp(-5*(t-b.born)):1)),[0,0,1],game.road&&b.pull===Infinity?dt*9.5:0);
+   if(t-b.born>8||b.pos[1]<lake+.2&&held<0)bits.splice(i,1);
+  }
+ }
+ // 粒ひとつ。湖面にも淡く映す。
+ function glint(p,size,c,k,icon=0,least=.7,most=30){
+  if(p[1]<lake||!project(...p,mote))return false;
+  const r=clamp(mote.k*size,least,most);
+  dot(mote.x,mote.y,r,c,k,icon);
+  if(project(p[0],2*lake-p[1],p[2],trail))dot(trail.x,trail.y,clamp(trail.k*size*1.5,least,most),c,k*.16,icon>1?0:icon);
+  return true;
+ }
+ // icon 8〜14 が五角星。turn で回る。
+ const spin=turn=>5+(turn%TAU+TAU)%TAU;
+ function drawBits(){
+  for(const b of bits){
+   const age=t-b.born,k=smooth(0,.35,age)*(b.pull<=t?1:smooth(8,6.5,age))*(.8+.2*sin(clock*9+b.seed));
+   if(!glint(b.pos,.17,honeyStar,k,spin(b.seed+clock*2.4),2.7,8))continue;
+   const {x,y,k:near}=mote;
+   dot(x,y,clamp(near*.34,5,15),honeyStar,.42*k);
+   // 降ってきた筋。拾われる時は魔理沙へ伸びる。
+   if(b.pull<=t){ray(x,y,player.x,player.y,honeyStar,.8*k);continue}
+   for(let i=1;i<7;i++)light3(add(b.pos,b.v,-.09*i),.1*(1-i/8),honeyStar,.5*k*(1-i/7));
+  }
+ }
+ // 貯めた星は魔理沙のまわりを回る。次の星は、かけらが集まるほど大きくなる。受付の間は強く瞬く。
+ function escort(world){
+  if(ending&&t-ending>1||!game.breaks||fall)return;
+  const n=min(maxStars,stars()+1),full=stars(),lure=brink&&full?smooth(0,.12,blow):0;
+  for(let i=0;i<n;i++){
+   const part=i<full?1:(shine%perStar)/perStar;if(!part)continue;
+   const a=clock*(1.7+5*lure)+TAU*i/n,z=sin(a),pop=i===full-1?exp(-(clock-filledAt)*4):0,wide=.74-.2*lure;
+   const at=add(add(add(world,right,cos(a)*wide),back,z*wide),up,-.06-.36*z);
+   const r=(i<full?.058:.014+.026*part)*(1+1.6*pop+.6*lure+.25*lure*sin(clock*30));
+   glint(at,r,honeyStar,i<full?.95:.5,spin(clock*1.4+i),1,12);
+   if(i<full)light3(at,.12+.1*lure+.12*pop,honeyStar,.3+.5*lure+.5*pop);
+  }
+ }
+ // 煙は通った場所に残る。中破中、ほうきから流れる。
+ const soot=document.createElement('canvas');soot.width=soot.height=64;
+ {const g=soot.getContext('2d'),fade=g.createRadialGradient(32,32,2,32,32,32);
+  fade.addColorStop(0,'rgba(104,90,124,.62)');fade.addColorStop(.5,'rgba(84,72,106,.3)');fade.addColorStop(1,'rgba(70,60,94,0)');g.fillStyle=fade;g.fillRect(0,0,64,64)}
+ function trailSmoke(world){
+  if(!puffs.length||t-puffs.at(-1).born>.034){
+   const lean=pose(),k=player.k||75;
+   puffs.push({pos:add(add(add(world,right,(lean?.x||0)/k+.12*luck()-.06),up,-(lean?.y||0)/k-.22),back,.1),born:t,seed:luck()*9});
+  }
+ }
+ function smoke(){
+  while(puffs.length&&t-puffs[0].born>1.5)puffs.shift();
+  ctx.save();
+  for(const p of puffs){
+   const q=(t-p.born)/1.5,at=add(p.pos,[sin(p.seed+q*3)*.3*q,.75*q,cos(p.seed)*.3*q]);
+   if(!project(...at,mote))continue;
+   const r=(.13+.5*q)*mote.k;ctx.globalAlpha=(1-q)*smooth(0,.06,q)*smooth(2.4,1.3,mote.k/player.k);
+   ctx.drawImage(soot,mote.x-r,mote.y-r,2*r,2*r);
+  }
+  ctx.restore();
+ }
+ function embers(){
+  for(const p of puffs){
+   const q=(t-p.born)/.9;if(q>=1||p.seed%1>.55)continue;
+   glint(add(p.pos,[sin(p.seed*5+q*4)*.35*q,.9*q-1.1*q*q,cos(p.seed*7)*.35*q]),.03,[255,150-90*q,40],1-q,0,.6,5);
+  }
+ }
+ // 吹き飛び、きりもみ、墜落。当たり判定の位置は変えず、姿だけを動かす。
+ function pose(){
+  if(!wounded&&blow>2)return null;
+  const side=push[0]<0?-1:1,back=1-(1-min(1,blow/.3))**3;
+  const hang=fall?1:brink?back:saved<blow?smooth(.1,0,saved):smooth(1.05,.1,smash);
+  // 星を放つ時は、こちらへ迫りながら一回転して決める。
+  const win=saved<blow?smooth(.75,.1,saved):0,whirl=saved<blow?TAU*smooth(.08,.62,saved):0;
+  const jitter=sin(blow*95)*7*exp(-blow*7)*(1-win),spin=fall||smash<.85&&!brink&&saved>blow?TAU*(1-(1-min(1,smash/.85))**2.4):0;
+  const down=fall?300*(1-fall/crashTime)**2:26*sin(Math.PI*min(1,smash));
+  return {x:push[0]*54*hang+jitter,y:push[1]*30*hang+down,k:1+.75*win,a:side*(whirl+spin+.95*hang)+(wounded?.11*sin(clock*3.1):0)};
  }
  function graze(){
   if(ending||age<0||!game.playing)return;
@@ -203,7 +360,7 @@ function createStage(){
    f.hp-=amount;f.hurt=t;
    if(f.hp<=0){
     points+=game.second?1800:1200;cleared++;
-    sky.burst(f.pos,f.color,.86,25);sound('pop',cleared);
+    sky.burst(f.pos,f.color,.86,25);sound('pop',cleared);drop(f.pos,2);
    }
   }else{
    const d=min(hp,amount);
@@ -338,7 +495,7 @@ function createStage(){
   }
   // Holding forward used to push only the selected moth past its formation.
   // Leave framing room while there is still another target, then allow close range.
-  if(locked&&joined&&!blazing()&&key('KeyW')&&vel[2]>0&&scalar(N,groupBasis.dir)>.65){
+  if(locked&&joined&&!blazing()&&key('KeyW','ArrowUp')&&vel[2]>0&&scalar(N,groupBasis.dir)>.65){
    const axis=groupBasis.dir;
    let near=Infinity,count=0;
    for(const f of foes)if(f.hp>0){
@@ -411,10 +568,30 @@ function createStage(){
  }
  function counter(){if(!game.road&&!ending&&age>0)sky.counter()}
  function simulate(dt){
+  blow+=dt;smash+=dt;saved+=dt;
+  if(fall){
+   fall-=dt;
+   if(fall<=0){finish(false);return}
+   dt*=.16;
+  }
+  if(brink){
+   brink=max(0,brink-dt);
+   if(brink)dt*=.14;else wreck();
+  }
+  // 命中した一瞬は、世界ごと止める。
+  if(blow<stopTime)dt*=.02;
+  // 星を放った瞬間も止め、衝撃波が広がるあいだに速さを戻す。
+  if(saved<.11)dt*=.02;else if(saved<novaTime)dt*=.12+.88*smooth(.25,novaTime,saved);
+  if(wounded&&!fall&&t-wounded>=safeTime+mendTime){
+   wounded=0;sound('shift');sky.burst(add(origin,P),honey,1.1,44);
+   tell('復帰　・　思いきり飛べる',1.3);
+  }
   const charging=blazing(),previous=P;
   const before=advance(dt),world=add(origin,P);
   camera();project(...world,player);
   if(frozen)return;
+  gather(before,world,dt);if(wounded)trailSmoke(world);
+  if(saved>.08&&saved<novaTime+.1)sky.sweep(world,novaRange*(1-(1-min(1,(saved-.08)/(novaTime-.08)))**2));
   if(hold&&!reduceMotion.matches)furnaceAngle-=TAU*dt*chargeFraction();
   elapsed+=dt;
   game.travel+=dt*(game.road?9.5:1.36);
@@ -446,7 +623,6 @@ function createStage(){
    if((!game.road&&hp<=0)||age>=section.duration||game.road&&game.group===3&&age>=groupEnd)complete();
   }
   sky.step(before,world,dt);
-  if(lives<=0){finish(false);return}
   if(ending&&t-ending>(index===route.length-1&&!practice?farewell.at(-1)[0]:index===2?2.75:1.74))nextSection();
  }
 
@@ -612,13 +788,125 @@ function createStage(){
    ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(-6,-7);ctx.lineTo(-2,0);ctx.lineTo(-6,7);
    ctx.closePath();ctx.fill();ctx.restore();
   }
-  if(t-game.lastHurt<2.3){
-   ctx.save();ctx.translate(player.x,player.y);
-   const k=1-smooth(1.75,2.3,t-game.lastHurt);
-   ctx.strokeStyle='rgba(255,223,185,'+k*.9+')';ctx.lineWidth=1.5;ctx.rotate(t*2);
-   for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(0,0,31+3*sin(t*6),0,.78);ctx.stroke();ctx.rotate(TAU/6)}
+  if(!locked&&looking()){
+   ctx.save();ctx.translate(CX,CY);ctx.lineCap='round';
+   for(const [w,c] of [[3,'#10213fcc'],[1.4,'#c0ffff']]){
+    ctx.lineWidth=w;ctx.strokeStyle=c;ctx.beginPath();
+    for(let i=0;i<4;i++){ctx.moveTo(5,0);ctx.lineTo(12,0);ctx.rotate(TAU/4)}
+    ctx.stroke();
+   }
    ctx.restore();
   }
+ }
+ // 爆発で散る粒。a は爆発からの秒数。減速しながら落ち、尾を引き、湖に映る。
+ function fling(dir,v,a,life,size,c,k,icon=0,drag=2.6,weight=4,tail=0){
+  if(a<=0||a>=life)return;
+  const at=q=>{const p=add(blast.at,dir,v*(1-exp(-drag*q))/drag);p[1]-=weight*q*q*.5;return p};
+  const f=1-a/life;
+  // 出たばかりの粒は一点に重なって白く飛ぶので、離れるにつれて灯す。
+  k*=smooth(.2,2.6,v*a);
+  if(!glint(at(a),size,c,k*min(1,f*2.5),icon))return;
+  for(let i=1;i<=tail;i++)light3(at(max(0,a-.018*i)),size*.62*(1-i/(tail+1)),c,k*f*.8*(1-i/(tail+1)));
+ }
+ const scatterDir=(i,seed)=>{const y=2*rand(i+seed)-1,q=TAU*rand(i*3+seed+.7),r=sqrt(1-y*y);return [r*cos(q),y,r*sin(q)]};
+ // 命中の爆発。押された向きへ多く、重さを持って飛び散る。スローの間はゆっくり進む。
+ const hitTime=()=>.17*(1-exp(-blow/.045))+blow*.42;
+ function hitSparks(){
+  if(blow>2.6||saved<blow)return;
+  const a=hitTime(),shove=add(mul(blast.u,push[0]),blast.v,-push[1]);
+  for(let i=0;i<150;i++){
+   const q=scatterDir(i,blast.seed),toward=i%2?unit(add(q,shove,1.25)):q,big=rand(i+17)**3;
+   fling(toward,5+30*rand(i+29)**1.6,a,.4+.8*rand(i+60),.022+.07*big,[[255,58,40],[255,140,44],[255,214,120],[255,90,120]][i%4],1,i%5?0:1,3.2,9,i%3?3:5);
+  }
+ }
+ // 放った星。止まった一瞬のあとに弾け、手前へ来るものは大きく横切り、最後はきらめきながら降る。
+ function starSparks(){
+  const go=saved-.05;if(go<=0||saved>2.9)return;
+  for(let i=0;i<190;i++){
+   const q=scatterDir(i,blast.seed),dir=i%3?q:unit(add(q,blast.n,.9)),gold=i%5<2;
+   const c=gold?[255,190,58]:rainbow[i%7];
+   fling(dir,4+27*rand(i+29)**1.5,go,.9+1.3*rand(i+61),.045+.13*rand(i+31)**2,c,.95,spin(i+go*(7*rand(i+2)-3.5)),2.3,3.2,gold?5:3);
+  }
+  for(let i=0;i<260;i++){
+   const twinkle=.45+.55*sin(saved*(17+13*rand(i+5))+i);
+   fling(scatterDir(i+400,blast.seed),2+24*rand(i+9),go,1.2+1.6*rand(i+77),.014+.03*rand(i+13),i%3?snow:honeyStar,twinkle,1,2.9,1.3);
+  }
+ }
+ // 爆発の光と世界の色調。景色の側で、空気・水面・鳥居・魔理沙まで照らす。
+ function glare(){
+  const still=reduceMotion.matches,mend=game.mend;
+  // 色が抜けきるまでが、喰らいボムの受付時間。
+  const drain=fall?1:brink?smooth(.05,brinkTime,blow):0;
+  const tone=blow<.05&&!still?[0,1,1.7,1]:brink||fall?[1-drain,1.12-.62*drain,1.15,0]
+   :saved<.9&&saved<blow?[1+.8*smooth(.9,.1,saved),1+.12*smooth(.8,.05,saved),1,0]
+   :wounded?[.38+.62*mend,.84+.16*mend,1,0]:calm.tone;
+  const now=game.flare={...calm,tone};
+  if(!blast||!project(...blast.at,mote))return;
+  const x=mote.x/W,y=1-mote.y/H,k=mote.k,base={crestU:blast.u,crestV:blast.v};
+  if(saved<blow&&saved<2.2){
+   const go=max(0,saved-.08),q=min(1,go/(novaTime-.08)),wide=1-(1-q)**2,open=1-(1-min(1,saved/.09))**3;
+   Object.assign(now,base,{heat:[1,.6,.14],
+    bang:[...blast.at,.6*open*smooth(1.5,.1,saved)],
+    wave:[novaRange*wide,1.5*(1-q),5+15*go,smooth(.8,.1,go)],
+    crest:[2.5*open+4*go+17*go*go,open*smooth(.95,.12,go),smooth(.42,0,go),.55*go],
+    bend:[x,y,novaRange*wide*k*.62,still?0:64*(1-q)*min(1,go*20)],
+    pull:still?0:smooth(.5,0,go),lit:[1,.72,.3,1.3*open*smooth(1.1,.08,saved)]});
+  }else if(blow<2){
+   const a=hitTime(),glow=smooth(.62,.1,a);
+   Object.assign(now,base,{heat:[1,.2,.07],
+    bang:[...blast.at,.92*glow],
+    wave:[2+24*a,1.1*smooth(.5,.04,a),7.5*min(1,a/.1),smooth(.34,.12,a)],
+    bend:[x,y,(1+13*a)*k,still?0:44*smooth(.42,.04,a)],
+    pull:still?0:smooth(.34,.02,blow),lit:[1,.36,.2,1.25*glow]});
+  }
+ }
+ // 無敵の間、魔理沙を囲む光の輪。
+ function halo(world){
+  if(brink||fall||t-game.lastHurt>=game.guard)return;
+  const k=1-smooth(game.guard-.55,game.guard,t-game.lastHurt),r=.46+.04*sin(t*6);
+  for(let i=0;i<54;i++)if(i%9<6){const a=TAU*i/54+t*2;light3(add(add(world,right,r*cos(a)),up,r*sin(a)),.016,honeyStar,.75*k)}
+ }
+ // 中破した瞬間、画面の縁から割れ落ちるガラス。
+ function shards(){
+  if(smash>1.25)return;
+  if(smash<.16){ctx.fillStyle=`rgba(255,226,232,${.62*(1-smash/.16)})`;ctx.fillRect(0,0,W,H)}
+  ctx.save();ctx.lineJoin='round';
+  for(let i=0;i<54;i++){
+   const q=TAU*rand(i+3),edge=.72+.4*rand(i+11),life=.7+.55*rand(i+70);if(smash>life)continue;
+   const v=60+340*rand(i+23),size=9+42*rand(i+41)**2.2,f=smooth(life,life*.45,smash);
+   ctx.save();ctx.translate(CX+cos(q)*(W*.5*edge-v*smash*.55),H/2+sin(q)*H*.5*edge-v*.5*smash+780*smash*smash);
+   ctx.rotate(i+smash*(12*rand(i+5)-6));ctx.scale(1,cos(i+smash*(4+7*rand(i+8))));
+   ctx.beginPath();ctx.moveTo(-size,size*(rand(i)-.6));ctx.lineTo(size*(.4+.6*rand(i+1)),-size*.7);ctx.lineTo(size*.2,size*(.5+.5*rand(i+2)));ctx.closePath();
+   ctx.fillStyle=`rgba(${i%3?'255,226,240':'188,214,255'},${.3*f})`;ctx.fill();
+   ctx.strokeStyle=`rgba(255,248,252,${.92*f})`;ctx.lineWidth=1.3;ctx.stroke();ctx.restore();
+  }
+  ctx.restore();
+ }
+ // 初めて使う描画は準備で一瞬止まる。最初の飛行の頭で、見えない濃さで一通り使っておく。
+ function rehearse(){
+  const now=smash;warm--;
+  const f=[1.1,.75,.5,.3,.12,.06][warm],{x,y}=player;
+  ctx.save();ctx.globalAlpha=.02;smash=f;shards();ctx.drawImage(soot,x-9,y-9,18,18);
+  ctx.translate(x,y);ctx.rotate(f*2);ctx.translate(-x,-y);rider(ctx,x,y,97,false);ctx.restore();
+  smash=now;
+  alpha(cracks,warm?.005:0);cracks.style.setProperty('--hole',20+warm*5+'%');
+  art.style.transform=$('front').style.transform=hud.style.transform=warm?`scale(${1+warm*.0002})`:'';
+ }
+ // 揺れと、当たった点への寄り。動きを減らす設定では使わない。
+ function quake(){
+  const front=$('front'),hit=exp(-blow*6.5),crash=exp(-smash*6),kick=max(hit*30,crash*24,saved<blow?exp(-max(0,saved-.08)*5)*36:0);
+  if(reduceMotion.matches||kick<.25&&!brink&&!fall){
+   if(art.style.transform)art.style.transform=front.style.transform=hud.style.transform='';return;
+  }
+  const k=blow*62,recoil=exp(-blow*15)*34;
+  const near=brink||fall?.09+.13*exp(-blow*11):max(.09*smooth(.32,0,smash),saved<blow?.2*smooth(.7,.1,saved):0),zoom=1+near+.0035*kick,turn=sin(k*.9)*kick*.045;
+  // 寄った分の余白の中だけで揺らし、画面の端を見せない。
+  const room=(at,size,lean)=>v=>clamp(v,min(0,lean-(size-at)*(zoom-1)),max(0,at*(zoom-1)-lean)),px=clamp(player.x,0,W),py=clamp(player.y,0,H),tilt=abs(turn)*TAU/360;
+  const x=room(px,W,H*tilt)((sin(k*1.31)+.6*sin(k*2.17+1))*kick*.62+push[0]*recoil),y=room(py,H,W*.6*tilt)((cos(k*1.13)+.6*sin(k*1.93+2))*kick*.62+push[1]*recoil);
+  const move=`translate(${(x/W*100).toFixed(2)}%,${(y/H*100).toFixed(2)}%) rotate(${turn.toFixed(2)}deg) scale(${zoom.toFixed(3)})`;
+  art.style.transformOrigin=front.style.transformOrigin=(px/W*100).toFixed(1)+'% '+(py/H*100).toFixed(1)+'%';
+  art.style.transform=front.style.transform=move;
+  hud.style.transform=`translate(${(-x/W*42).toFixed(2)}%,${(-y/H*42).toFixed(2)}%)`;
  }
  function landscape(){
   const speed=game.road?5:2;
@@ -662,6 +950,7 @@ function createStage(){
  }
  function render(){
   camera();const world=add(origin,P);project(...world,player);
+  game.shrine=index>=3&&window.shrineSpot?shrineSpot(game.shrine,index===3?clamp((t-entered)/section.duration,0,1):1):null;
   np=nl=over.length=0;scene();landscape();border();
   if(game.second)fallingStar(t-starAt);
   sky.drawShots();
@@ -674,13 +963,17 @@ function createStage(){
   }
   if(game.road)motes();
   else if(!ending||index!==2)mothQueen();
+  // ここから後の点は、色が抜けた世界でも光る。
+  game.fx=[np,nl];
+  drawBits();halo(world);escort(world);embers();hitSparks();starSparks();glare();
   draw();ctx.clearRect(0,0,W,H);
   if(beam&&hold)drawSight();
   if(game.road)roadInk();
   else if(!game.maiden){if(!ending)wingDetail()}
   else if(reimu==='手描き')shrineDetail();
   if(!game.road)ward();
-  pilot();veil();display();
+  smoke();pilot();veil();shards();display();quake();
+  if(warm)rehearse();
  }
  function vista(dt){
   titleClock+=dt;t=clock=titleClock;
@@ -688,7 +981,7 @@ function createStage(){
   cam=[-17+1.35*sin(q),lake+5.8+.48*sin(q*.8),18+cos(q)];
   back=unit([.072+.021*sin(q),-.116+.014*sin(q),1]);
   right=unit(cross(Y,back));up=cross(back,right);
-  F=554;np=nl=over.length=0;
+  F=554;np=nl=over.length=0;game.fx=null;game.flare=calm;
   scene();landscape();
   for(let j=0;j<3;j++)for(let i=0;i<94;i++){
    const a=TAU*i/94+.14*q+.16*j;
@@ -698,7 +991,7 @@ function createStage(){
    if(i%11>8)continue;
    dot(x,y,j===1?1.62:1.23,j===1?rose:pearl,k,80+a+.41);
   }
-  const x=758+sin(q*.57)*12,y=362+sin(q*4)*6;
+  const x=758+sin(q*.57)*12,y=(mobile?362:258)+sin(q*4)*6;
   for(let j=0;j<245;j++){
    const s=fract(rand(j*2+23)+t*(.21+.12*rand(j*31+4))),w=rand(j+33)-.5;
    // From the broom toward the camera: spread, size and speed grow as the stars come nearer.
@@ -731,7 +1024,7 @@ function createStage(){
   const panel=$('hp');
   if(panel.dataset.mode!==mode)panel.dataset.mode=mode;
   $('mana').firstElementChild.style.transform='scaleX('+amount+')';
-  text('spellKey',hold?(warning?'離して迎撃':fill===1?'最大チャージ':'溜め　'+floor(fill*100)+'%'):refill<0?'照射中':
+  text('spellKey',brink&&stars()?(mobile?'マスパ':label('spark',1))+'で星を放つ':wounded?'中破　使えない':hold?(warning?'離して迎撃':fill===1?'最大チャージ':'溜め　'+floor(fill*100)+'%'):refill<0?'照射中':
    left>0?left.toFixed(1)+' 秒':warning?'マスパで迎撃':'マスタースパーク');
   const still=reduceMotion.matches;
   drawFurnace(furnace,still?0:t,furnaceAngle,ready,warning,still?warning*.55:pulse,fill,beamPower(),amount);
@@ -742,9 +1035,12 @@ function createStage(){
   const title=game.road||index===1||index===4;
   const final=index===route.length-1;
   if(points!==oldScore){text('score',scoreText(points));oldScore=points}
-  if(lives!==oldLives){
-   $('lives').innerHTML='✦'.repeat(lives)+'<i>'+'✧'.repeat(max(0,game.maxLives-lives))+'</i>';
-   $('lives').setAttribute('aria-label','残り '+lives);oldLives=lives;
+  $('stars').style.setProperty('--fill',(shine/perStar/maxStars*100).toFixed(1)+'%');
+  $('stars').hidden=!game.breaks;
+  const state=lives+(wounded&&!fall?'　中破　あと '+Math.ceil(wounded+safeTime+mendTime-t):'');
+  if(state!==oldLives){
+   $('lives').innerHTML=wounded&&!fall?'<i>✧</i><small>'+state.slice(1)+'</small>':game.maxLives>1||!game.breaks?'✦'.repeat(lives)+'<i>'+'✧'.repeat(max(0,game.maxLives-lives))+'</i>':'';
+   $('lives').setAttribute('aria-label','残り '+state);oldLives=state;
   }
   text('graze','かすり  '+grazes+(game.road?'　撃破  '+(cleared-checkpoint.cleared):''));
   if(!game.road){
@@ -756,10 +1052,15 @@ function createStage(){
    alpha($('life'),ending?1-outTime*2:smooth(.18,1,inTime));
   }
   sparkHud();
-  text('bearing',locked?'距離  '+length3(P).toFixed(0)+' m　高度  '+max(0,origin[1]+P[1]-lake).toFixed(0)+' m':'自由飛行　T で注目');
-  text('pace2',Math.round(airspeed)+' m/s　　C/Q '+(t-blazeAt<blazeDuration?'ブレイジングスター':t-blazeAt<blazeInterval?(blazeInterval-t+blazeAt).toFixed(1)+'秒':'★')+'　 Esc 休止');
-  alpha($('danger'),smooth(.63,0,t-game.lastHurt)*.86);
-  const stopped=frozen?'時を止めています　　G で再開':'';
+  keyGuide(!index&&!game.own&&!ending?smooth(13.4,12.6,age):0);
+  text('bearing',locked?'距離  '+length3(P).toFixed(0)+' m　高度  '+max(0,origin[1]+P[1]-lake).toFixed(0)+' m':'ロックオンなし　'+label('lock',0)+' でロックオン');
+  text('pace2',Math.round(airspeed)+' m/s　　'+label('blaze').replace(' ／ ','/')+' '+(wounded||brink?'—':t-blazeAt<blazeDuration?'ブレイジングスター':t-blazeAt<blazeInterval?(blazeInterval-t+blazeAt).toFixed(1)+'秒':'★')+'　 Esc 休止');
+  const mend=game.mend,beat=reduceMotion.matches?0:.13*sin(t*5.2);
+  music.muffle(brink||fall?260:wounded?700+5200*mend**2:20000,brink||saved<blow?.02:.12);
+  alpha($('danger'),brink||fall?.55+.45*exp(-blow*5):max(smooth(.63,0,t-struck)*.86,wounded?(.64+beat)*(1-.75*mend):0));
+  alpha(cracks,wounded?1:0);
+  if(wounded)cracks.style.setProperty('--hole',(14+34*smooth(.05,.42,smash)+52*mend).toFixed(1)+'%');
+  const stopped=brink?'':frozen?'時を止めています　　'+label('halt',0)+' で再開':'';
   text('message',stopped||(noteUntil>t?note:''));
   let titleText='',tag='',sub='',speaker='',words='',hint='',strength=1,marisaFace,reimuFace;
   if(ending){
@@ -781,9 +1082,10 @@ function createStage(){
     hint=mobile?'':'Enter でスキップ';
    }
   }else if(game.road){
-   if(!index&&age<7.5)hint=mobile?'スティック　前後・旋回　　　画面をドラッグ　上下左右':'W A S D　前後・旋回　　Space Ctrl　上昇・下降　　Z 長押し ／ 左クリック　射撃';
-   else if(!index&&age<13.4)hint=mobile?'射撃　長押しで連射　　　マスパ　短押しで即発射・長押しで溜め':'Shift　加速　　 X　短押しで即発射・長押しで溜め';
-   else if(!index&&age<19&&!mobile)hint='C ／ Q　ブレイジングスター　　 方向キーで進路を指定';
+   if(!index&&age<7.5)hint=mobile?'スティック　前後・旋回　　　画面をドラッグ　上下左右':'';
+   else if(!index&&age<13.4)hint=mobile?'射撃　長押しで連射　　　マスパ　短押しで即発射・長押しで溜め':'';
+   else if(!index&&age<19&&!mobile)hint=label('blaze')+'　ブレイジングスター　　 移動キーで進路を指定';
+    else if(!index&&age<27)hint='降ってくる星を集める　　当たった瞬間に'+(mobile?'マスパ':' '+label('spark',1)+' ')+'で星をひとつ放ち、被弾を帳消し';
    else if(!focus)hint='✧　撃破　✧';
   }else if(section.card&&age<3.2&&section.id!=='dream')hint='✧　スペル取得に挑戦中';
   else if(practice&&!mobile)hint=game.own?'R　この弾幕をやり直す':'R　この区間をやり直す';
@@ -810,6 +1112,14 @@ function createStage(){
   if(words&&hint)text('message',stopped||hint);
   text('guide',words?'':hint);
  }
+ // 操作の案内。題名画面に大きく出し、最初の区間では小さく出して、押したキーを光らせる。
+ const guideEl=$('keys'),caps=[...guideEl.querySelectorAll('[data-key]')];
+ function keyGuide(k,big=false){
+  guideEl.hidden=mobile||k<=0;if(guideEl.hidden)return;
+  alpha(guideEl,k);guideEl.classList.toggle('big',big);
+  const live={spark:hold||beamPower()>0,click:mouseAim,look:!locked&&looking()};
+  for(const cap of caps)cap.classList.toggle('on',!big&&cap.dataset.key.split(' ').some(code=>keys.has(code)||live[code]));
+ }
  function setMenu(list){
   menu=list;selected=0;
   list.forEach((b,i)=>{
@@ -823,7 +1133,7 @@ function createStage(){
   menu[selected].classList.add('active');
  }
  function show(which,tag,heading,description,actions){
-  mode=which;game.playing=false;keys.clear();endPointer();hold=null;laserTap=false;
+  mode=which;game.playing=false;keys.clear();endPointer();hold=null;laserTap=false;freeLook();keyGuide(0);
   updateWind();music.silence();document.activeElement?.blur();
   $('cover').hidden=false;$('cover').classList.add('modal');
   $('splash').hidden=true;$('panel').hidden=false;$('cover').classList.remove('workshop');workshop.close();hud.hidden=true;
@@ -834,13 +1144,14 @@ function createStage(){
    const id=document.createElement('small');id.textContent=mobile&&/^[A-Z]/.test(shortcut)?'':shortcut;b.append(id);
    b.onclick=fn;menuEl.append(b);
   }
-  setMenu([...menuEl.children]);$('controls').hidden=which==='help';
+  setMenu([...menuEl.children]);$('controls').hidden=which==='help';$('config').hidden=mobile||which==='keys';slot=null;
+  menuEl.classList.toggle('pair',which==='keys');$('panel').classList.toggle('broad',which==='keys');
   $('footerKeys').textContent=menuKeys;
  }
  function titleMenu(){
   mode='title';game.playing=false;game.own=null;music.silence();homeWorld();workshop.close();background=true;game.travel=game.red=game.eclipse=0;game.gates=2;
   $('cover').hidden=false;$('cover').classList.remove('modal','workshop');$('splash').hidden=false;
-  $('panel').hidden=hud.hidden=true;$('controls').hidden=false;
+  $('panel').hidden=hud.hidden=true;$('controls').hidden=false;$('config').hidden=mobile;keyGuide(1,true);
   $('footerKeys').textContent=menuKeys;
   setMenu([...$('startMenu').children]);
   let record=0;try{record=Number(localStorage.getItem(scoreKey))}catch{}
@@ -848,7 +1159,7 @@ function createStage(){
  }
  const workshop=createWorkshop({fly:flyOwn,leave:titleMenu,sound});
  function openWorkshop(given){
-  titleMenu();mode='workshop';setMenu([]);
+  titleMenu();mode='workshop';setMenu([]);keyGuide(0);
   $('cover').classList.add('workshop');workshop.open(given);
  }
  // 霊夢戦の二つ目の区間と同じ場所で、描いた弾幕だけを放つ。
@@ -875,43 +1186,85 @@ function createStage(){
    ['タイトルへ','X / Esc',titleMenu]
   ]);
  }
- function controls(){
+ // 手引きとキー設定は、互いに行き来しても、開く前の画面へ戻る。
+ function remember(){
   const prev=mode;
-  if(prev==='help')return;
-  previousMenu=()=>{if(prev==='title')titleMenu();else if(prev==='training')practiceMenu();else if(prev==='pause')pause();else finish(prev==='clear')};
+  if(prev!=='help'&&prev!=='keys')previousMenu=()=>{if(prev==='title')titleMenu();else if(prev==='training')practiceMenu();else if(prev==='pause')pause();else if(prev==='gift')openGift();else finish(prev==='clear')};
+ }
+ // slot は、いま押されるのを待っている欄 [操作, 枠]。
+ let slot=null;
+ function keyConfig(){
+  if(mobile||mode==='keys')return;
+  remember();
+  const rows=ids=>'<div>'+ids.map(id=>`<p data-row="${id}"><span>${actions[id][0]}</span><button type="button" data-bind="${id} 0"></button><button type="button" data-bind="${id} 1"></button></p>`).join('')+'</div>';
+  show('keys','KEY CONFIG','キー設定','<div id="binds">'+rows(['far','near','left','right','up','down','dash'])+rows(['shot','spark','blaze','lock','halt'])+'</div><p id="bindNote" role="status"></p>',[
+   ['初めの設定に戻す','',()=>{slot=null;rebind(null);showBinds('初めの設定に戻しました。')}],['戻る','X / Esc',previousMenu]]);
+  const cells=[...$('binds').querySelectorAll('button')];
+  for(const b of cells)b.onclick=()=>{
+   const [id,n]=b.dataset.bind.split(' ');
+   if(slot?.[0]===id&&slot[1]===+n){listen('Mouse0');return}
+   slot=[id,+n];showBinds();
+  };
+  setMenu([...cells,...menuEl.children]);showBinds();
+ }
+ function showBinds(say){
+  for(const b of $('binds').querySelectorAll('button')){
+   const [id,n]=b.dataset.bind.split(' '),on=slot?.[0]===id&&slot[1]===+n;
+   b.textContent=on?'入力待ち…':keyName(binds[id][n]);b.classList.toggle('waiting',on);
+   b.setAttribute('aria-label',actions[id][0]+' '+(+n+1)+'つ目 '+b.textContent);
+  }
+  for(const row of $('binds').querySelectorAll('p'))row.classList.toggle('none',!binds[row.dataset.row].some(Boolean));
+  text('bindNote',say||(slot?`「${actions[slot[0]][0]}」に使うキーを押してください。マウスのボタンやホイールも使えます。　Delete 空ける　 Esc やめる`:'変えたい欄を選んでください。すぐに保存されます。　Esc（一時停止）は変えられません。'));
+ }
+ function listen(input){
+  const [id,n]=slot;
+  if(input==='Escape'){slot=null;showBinds();return}
+  if(!input||/^(Enter|Alt|Meta|OS|F\d|ContextMenu|PrintScreen)/.test(input)){showBinds('そのキーは使えません。別のキーを押してください。');return}
+  // 回すだけのホイールは、押し続ける操作に向かない。
+  if(input==='Wheel'&&!['shot','spark','blaze','lock','halt'].includes(id)){showBinds('ホイールは、押し続ける操作には使えません。別のキーを押してください。');return}
+  const next=structuredClone(binds),from=Object.keys(next).find(k=>next[k].includes(input));
+  if(input==='Delete')input='';
+  else if(from)next[from]=next[from].map(x=>x===input?'':x);
+  next[id][n]=input;slot=null;rebind(next);sound('graze',selected);
+  showBinds(input&&from&&from!==id?`${keyName(input)} を「${actions[from][0]}」から「${actions[id][0]}」へ移しました。`+(binds[from].some(Boolean)?'':`「${actions[from][0]}」のキーがなくなりました。`):input?`「${actions[id][0]}」を ${keyName(input)} にしました。`:'空けました。');
+ }
+ function controls(){
+  if(mode==='help')return;
+  remember();
   show('help','FLIGHT MANUAL','飛行の手引き',(mobile?`
    <table><tr><td>左のスティック</td><td>左右に旋回　／　上で前進、下で後退</td></tr>
    <tr><td>画面をドラッグ</td><td>上下左右に動く（上昇・下降はこちら）</td></tr>
    <tr><td>射撃</td><td>押している間、注目先へ連射</td></tr>
    <tr><td>マスパ</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr></table>`:`
-   <table><tr><td>W A S D</td><td>接近・左旋回・離脱・右旋回</td></tr>
-   <tr><td>Space　／　Ctrl</td><td>上昇　／　下降</td></tr>
-   <tr><td>← → ↑ ↓　／　Shift</td><td>左右に旋回・前進・後退　／　加速</td></tr>
-   <tr><td>Z　／　左クリック</td><td>注目先へ連射　／　マウスで狙い撃ち</td></tr>
-   <tr><td>C ／ Q</td><td>ブレイジングスター　3.5秒間無敵・視点固定・Wで貫通攻撃</td></tr>
-   <tr><td>X ／ 中クリック</td><td>ボム・マスタースパーク　長押しで溜めて離す</td></tr>
-   <tr><td>右ドラッグ　／　T</td><td>旋回・視点移動　／　注目の切替</td></tr>
-   <tr><td>G　／　Esc</td><td>時を止めて飛行　／　一時停止</td></tr>
-   <tr><td>M　／　F</td><td>音の切替　／　全画面（推奨。Ctrl + W でタブが閉じなくなる）</td></tr></table>`)+`
-   <p>自機中央の白い点が当たり判定。かすりで加点。<br>
-   マスタースパークは光に触れた弾を消します。<br>
-   <b>スペル取得</b>　被弾・マスパなしで時間内に大技を撃破。<br>
-   時間切れまでかわしても次に進めます。${game.maxLives>1?'中ボス後と道中後半の終わりに１回復。':'被弾は一度きり。当たったところから再挑戦できます。'}</p>`,[['戻る','X / Esc',previousMenu]]);
+   <table><tr><td>${label('far',0)} ／ ${label('near',0)}</td><td>奥へ　／　手前へ</td></tr>
+   <tr><td>${label('left',0)} ／ ${label('right',0)}</td><td>左　／　右${binds.left[1]==='ArrowLeft'?'　（矢印キーでも前後左右に動ける）':''}</td></tr>
+   <tr><td>${label('up',0)} ／ ${label('down',0)} ／ ${label('dash',0)}</td><td>上へ　／　下へ　／　加速</td></tr>
+   <tr><td>${label('shot')}</td><td>マウスはカーソルを、キーはロックオン相手を狙って連射　追尾弾つき</td></tr>
+   <tr><td>${label('spark')}</td><td>ボム・マスタースパーク　押し続けると溜まり、離して発射</td></tr>
+   <tr><td>${label('lock')}</td><td>ロックオンの切替　なしの間は、マウスを動かして見回す</td></tr>
+   <tr><td>${label('blaze')}</td><td>ブレイジングスター　3.5秒間無敵・視点固定・${label('far',0)} で貫通攻撃</td></tr>
+   <tr><td>${label('halt')}　／　Esc</td><td>時を止めて飛行　／　一時停止</td></tr>
+   <tr><td>M　／　F</td><td>音の切替　／　全画面（推奨${binds.down.concat(binds.dash).some(k=>/^Control/.test(k))?'。Ctrl + W でタブが閉じなくなる':''}）</td></tr></table>`)+`
+   <p>自機中央の白い点が当たり判定。かすりで加点。マスタースパークは光に触れた弾を消します。<br>
+   <b>中破</b>　被弾で射撃・マスパ・高速飛行を失う。７秒しのげば復帰、また当たると終わり。<br>
+   <b>星</b>　空や敵から降る星を集める。当たった瞬間にマスパのボタンで、ひとつ放って帳消し。<br>
+   <b>スペル取得</b>　被弾・マスパなしで時間内に大技を撃破。時間切れでも次に進める。${game.maxLives>1?'中ボス後と道中後半の終わりに１回復。':''}</p>`,[['戻る','X / Esc',previousMenu]]);
  }
  function pause(){
   if(mode==='play'){timeStop=frozen}
   show('pause','PAUSE　／　'+parts[section.zone],section.name,
-   '残り '+lives+'　　かすり '+grazes+'　　スペル取得 '+won+(mobile?'':'<br>Z ／ 左クリック　射撃　　 X ／ 中クリック　マスパ'),[
+   '残り '+lives+'　　かすり '+grazes+'　　スペル取得 '+won+(mobile?'':'<br>'+label('shot')+'　射撃　　 '+label('spark')+'　マスパ'),[
     ['飛行を続ける','X / Esc',resume],['操作方法','',controls],
     [game.own?'この弾幕をやり直す':practice?'この区間をやり直す':bossRun?'霊夢戦をやり直す':'一面の最初から','',()=>start(session,practice)],
     [game.own?'弾幕を描き直す':practice?'区間を選び直す':'タイトルへ','',practice?reselect:titleMenu]
    ]);
  }
  function resume(){
-  mode='play';game.playing=true;frozen=timeStop;$('cover').hidden=true;hud.hidden=false;
+  mode='play';game.playing=true;frozen=timeStop;$('cover').hidden=true;hud.hidden=false;freeLook();
   $('controls').hidden=false;last=performance.now();wind?.audio.resume();
  }
  function finish(ok){
+  art.style.transform=$('front').style.transform=hud.style.transform='';music.muffle(20000);
   const time=floor(elapsed/60)+' 分 '+String(floor(elapsed%60)).padStart(2,'0')+' 秒';
   const tag=game.own?'弾幕工房':practice?'PRACTICE':bossRun?'BOSS RUSH':'STAGE　01';
   const title=ok?game.own?'飛行終了':practice?'練習終了':bossRun?'霊夢戦突破':'一面クリア':'飛行失敗';
@@ -947,30 +1300,36 @@ function createStage(){
    }
   }
  }
- function keydown(e){
-  const k=e.code;
+ function keydown(e,k=e.code){
   if(mode==='workshop'){workshop.keydown(e);return true}
   if(mode!=='play'&&e.target.tagName==='BUTTON'&&(k==='Enter'||k==='Space')&&e.target.matches(':focus-visible'))return true;
   if(k==='Tab'&&mode!=='play')return true;
   if(k.startsWith('Arrow')||k==='Space'||k==='Enter')e.preventDefault();
   if(e.repeat)return true;
   if(k==='KeyM'){cycleAudio();return true}
+  if(k==='KeyL'&&location.protocol==='file:'){
+   endless=!endless;if(endless)shine=perStar*maxStars;
+   text('stars',endless?'★★★∞':'★★★');sound('filled');return true;
+  }
   if(k==='KeyF'){$('full').click();return true}
   if(mode==='play'){
    if(k==='Escape'){pause();return true}
    if(k==='Enter'){if(!frozen)skip();return true}
    if(k==='KeyR'&&practice){start(session,true);return true}
+   if((wounded||brink)&&['KeyG','KeyC','KeyQ'].includes(k))return true;
    if(k==='KeyG'){frozen=!frozen;endPointer();hold=null;laserTap=false;if(frozen)music.silence();return true}
    if(k==='KeyT'){if(!frozen)$('lock').click();return true}
    if((k==='KeyK'||k==='KeyX')&&!game.canFire)return true;
    return !['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyC','KeyZ','KeyX','KeyE','KeyJ','KeyK','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','ControlLeft','ControlRight'].includes(k);
   }
-  if(k==='ArrowUp'||k==='KeyW'||k==='ArrowDown'||k==='KeyS'){
-   document.activeElement?.blur();choose(selected+(k==='ArrowUp'||k==='KeyW'?-1:1));sound('graze',selected);
+  const go={ArrowUp:-1,KeyW:-1,ArrowDown:1,KeyS:1,...mode==='keys'&&{ArrowUp:-2,KeyW:-2,ArrowDown:2,KeyS:2,ArrowLeft:-1,KeyA:-1,ArrowRight:1,KeyD:1}}[k];
+  if(go){
+   document.activeElement?.blur();choose(selected+go);sound('graze',selected);
   }else if(k==='KeyZ'||k==='Enter'||k==='Space')menu[selected]?.click();
   else if(k==='Escape'||k==='KeyX'){
-   if(mode==='pause')resume();else if(mode==='help')previousMenu();else titleMenu();
-  }else if(mode==='title'&&k==='KeyB')start(4);
+   if(mode==='pause')resume();else if(mode==='help'||mode==='keys')previousMenu();else titleMenu();
+  }else if(k==='KeyK')keyConfig();
+  else if(mode==='title'&&k==='KeyB')start(4);
   else if((mode==='title'||mode==='clear'||mode==='over')&&k==='KeyP')reselect();
   else if(mode==='title'&&k==='KeyO')openWorkshop();
   else if((mode==='clear'||mode==='over')&&k==='KeyR')start(session,practice);
@@ -990,18 +1349,50 @@ function createStage(){
  $('training').onclick=practiceMenu;
  $('craft').onclick=()=>openWorkshop();
  addEventListener('hashchange',openGift);
- $('controls').onclick=controls;
+ $('controls').onclick=controls;$('config').onclick=keyConfig;
  $('pause').onclick=pause;
  $('audio').onclick=cycleAudio;
  $('screen').onclick=()=>$('full').click();
  $('lab').onclick=()=>{location.hash='lab';location.reload()};
  document.addEventListener('visibilitychange',()=>{if(document.hidden&&game.playing)pause()});
- Object.assign(game,{sky,foes,simulate,render,start,getState:()=>({mode,index,age,elapsed,hp,lives,grazes,points,misses,cleared,won,ranOut,ending,continues,practice,bossRun,furnaceAngle})});
+ drawCracks(cracks);
+ Object.assign(game,{parry,drop,sky,foes,simulate,render,start,getState:()=>({brink,shine,stars:stars(),broken:!!wounded,mode,index,age,elapsed,hp,lives,grazes,points,misses,cleared,won,ranOut,ending,continues,practice,bossRun,furnaceAngle})});
  if(!openGift())titleMenu();
  audioLabel();
  return game;
 }
 
+// 画面の縁に入るガラスのひび。最初に一度だけ描き、見える範囲は CSS の mask で変える。
+function drawCracks(canvas){
+ const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+ g.lineCap=g.lineJoin='round';
+ [[0,.24],[0,.9],[.27,1],[.76,1],[1,.8],[1,.2],[.72,0],[.2,0]].forEach(([u,v],n)=>{
+  const base=Math.atan2(h*(.5-v),w*(.5-u)),arms=[];
+  for(let i=0;i<9;i++){
+   let a=base+(i-4)*.37+(rand(n*50+i)-.5)*.26,x=u*w,y=v*h;
+   const arm=[[x,y]],steps=4+floor(rand(n*31+i)*5);
+   for(let j=0;j<steps;j++){
+    const seed=n*997+i*61+j,d=(38+74*rand(seed))*(1+.12*j);
+    a+=(rand(seed+7)-.5)*.62;x+=d*cos(a);y+=d*sin(a);arm.push([x,y]);
+   }
+   arms.push(arm);
+  }
+  const segments=[];
+  for(let i=0;i<8;i++)for(let j=1;j<5;j++){
+   const p=arms[i][j],q=arms[i+1][j];
+   if(!p||!q||rand(n*71+i*13+j)<.24)continue;
+   segments.push([p,q,1.5]);
+   const inner=[arms[i][j-1],arms[i+1][j-1]];
+   g.fillStyle=`rgba(${rand(i*5+j+n)<.4?'24,6,38,.34':'255,226,238,'+(.04+.13*rand(i+j*9+n))})`;
+   g.beginPath();g.moveTo(...p);g.lineTo(...q);g.lineTo(...inner[1]);g.lineTo(...inner[0]);g.fill();
+  }
+  for(const arm of arms)for(let j=1;j<arm.length;j++)segments.push([arm[j-1],arm[j],.8+3.4*(1-j/arm.length)]);
+  for(const [dx,dy,extra,c] of [[2.5,3,2.6,'rgba(12,2,26,.72)'],[0,0,0,'rgba(255,240,244,.92)']]){
+   g.strokeStyle=c;
+   for(const [p,q,width] of segments){g.lineWidth=width+extra;g.beginPath();g.moveTo(p[0]+dx,p[1]+dy);g.lineTo(q[0]+dx,q[1]+dy);g.stroke()}
+  }
+ });
+}
 // Black ceramic panels surround six lamps and a central crystal.
 function drawFurnace(g,time,rimAngle,ready,warning,pulse,fill,power,amount){
  const open=max(warning,fill,power),heat=max(pulse,fill,power);

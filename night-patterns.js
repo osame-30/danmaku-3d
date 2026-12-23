@@ -12,7 +12,7 @@ function nightSky(game){
  function aim(source,lead=0){
   const p=position(),r=length3(P),side=add(mul(U,vel[0]),V,vel[1]);
   const speed=length3(side),angle=min(1.62,lead*speed/max(10,r));
-  const target=locked&&joined&&speed>.1&&lead ?
+  const target=!game.broken&&locked&&joined&&speed>.1&&lead ?
    add(add(origin,N,r*cos(angle)),side,r*sin(angle)/speed):p;
   const delta=add(target,source,-1);
   return basis(length3(delta)>.01?unit(delta):N);
@@ -41,7 +41,7 @@ function nightSky(game){
  // Read the early rings and fans from the original flight trial, at stage speed.
  function seals(id,k){
   sealWave({id},k,t);
-  const model=blooms.pop(),w=wave(model.source,0,5.65,model);
+  const model=blooms.pop(),w=wave(model.source,0,5.65,game.broken?aim(model.source):model);
   w.speed=clamp(length3(P)/2.5,6,16);
   w.tag=id;
   if(id===2)mark(w.source,w,1.45,.9,ruby,1);
@@ -57,6 +57,18 @@ function nightSky(game){
    ashes.push({pos,c:i%4?c:ivory,d:mul([cos(a)*r,y,r*sin(a)],size*(1.2+rand(i)*3.4)),
     start:t,size:clamp(.12*size,.07,.19),shards,life:(shards?.5:1)*(.4+.51*rand(i+35))});
   }
+ }
+ // 放った星の衝撃波。広がる波が届いた弾と玉を、星に変えて吹き飛ばす。
+ let swept=0;
+ function sweep(p,range){
+  for(const w of waves)for(const d of w.dots){
+   if(d.spent||!d.old)continue;
+   const x=d.old[0]-p[0],y=d.old[1]-p[1],z=d.old[2]-p[2];
+   if(x*x+y*y+z*z>range*range)continue;
+   d.spent=true;
+   if(swept++%2===0)ashes.push({pos:d.old,c:d.c,d:mul(unit([x,y,z]),8+7*rand(swept)),size:.24,start:t,life:.5+rand(swept)*.6});
+  }
+  for(let i=suns.length-1;i>=0;i--)if(length3(add(suns[i].pos,p,-1))<range){burst(suns[i].pos,suns[i].c,.8,16);suns.splice(i,1)}
  }
  function clear(strength=1){
   const stride=max(1,Math.ceil(waves.reduce((s,w)=>s+w.dots.length,0)/310));
@@ -257,6 +269,7 @@ function nightSky(game){
     }
     const duration=rainbow?1.82:2.09,f=after/duration;
     const u=sin(Math.PI*min(1,f))*(rainbow?smooth(.95,.56,f):1);
+    if(game.broken)s.committed=true;
     if(rainbow&&!s.committed&&dt>0){
      // Predict the final approach once per orb, then let the pilot break away.
      const remaining=duration-after;
@@ -384,9 +397,9 @@ function nightSky(game){
   const dx=p[0]-pilot[0],dy=p[1]-pilot[1],dz=p[2]-pilot[2];
   if(dx*dx+dy*dy+dz*dz>42)return false;
   const gap=q?closest(add(q,previous,-1),[dx,dy,dz]):hypot(dx,dy,dz);
-  if(t-game.lastHurt<2.3)return gap<1.21+r;
+  if(t-game.lastHurt<game.guard)return gap<1.21+r;
   if(gap<r+.065){
-   game.hurt();return true;
+   game.hurt(q?add(p,q,-1):null);return true;
   }
   if(!d.near&&gap<(large?1.16:.74)){
    d.near=true;game.graze();
@@ -498,6 +511,6 @@ function nightSky(game){
    }
   }
  }
- return {cast,charge:age=>smooth(.47,.02,next-age)*.8,step,drawShots,roadShot,clear,reset,burst,counter,waves,suns,get flash(){return flash}};
+ return {cast,sweep,charge:age=>smooth(.47,.02,next-age)*.8,step,drawShots,roadShot,clear,reset,burst,counter,waves,suns,get flash(){return flash}};
 }
 

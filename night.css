@@ -70,10 +70,12 @@ main:fullscreen #screen span{display:none}
 #furnace{inset:50% auto auto 4cqw;transform:translate(-50%,-50%);width:12.7cqw;height:12.7cqw}
 #lives{display:flex;gap:.26cqw;line-height:1.16;font-size:1.88cqw;letter-spacing:.1em;color:#ffe6a1;text-shadow:0 0 .6cqw #ffa63f}
 #lives i{font-style:normal;color:#9eabd0;text-shadow:none}
+#stars{display:block;text-shadow:none;width:max-content;line-height:1.16;font-size:1.88cqw;letter-spacing:.14em;color:transparent;background:linear-gradient(90deg,#ffe07a var(--fill,0%),#93a2cd55 0);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 0 .3cqw #ffa63f88)}
+#stars[hidden]{display:none}
 #mana{width:14cqw;background:#0d112b;height:.42cqw;box-shadow:0 0 .5cqw #080716;outline:1px solid #ddbd8577;margin:.35cqw 0 .6cqw;transform:skewX(-24deg)}
 #mana i{display:block;background:linear-gradient(90deg,#c882ff,#8aaaff,#7efff3,#ffec91,#ff9a7a);height:100%;transform-origin:left;box-shadow:0 0 .55cqw #95deff90}
 #sparkPrompt{display:flex;align-items:center;gap:.57cqw;line-height:1.45cqw;color:#c8d2ea}
-#sparkPrompt kbd{font:bold 1.1cqw/1.35 Georgia;text-align:center;width:1.72cqw;border:1px solid currentColor;border-radius:.25cqw;background:#0d1535}
+#sparkPrompt kbd{font:bold 1.1cqw/1.35 Georgia;text-align:center;min-width:1.72cqw;padding:0 .3cqw;white-space:nowrap;border:1px solid currentColor;border-radius:.25cqw;background:#0d1535}
 #spellKey{font-size:1.14cqw;letter-spacing:.065em}
 #hp[data-mode=ready] #sparkPrompt,#hp[data-mode=charge] #sparkPrompt{color:#fff2c5}
 #hp[data-mode=guard] #sparkPrompt{color:#fffde2;text-shadow:0 0 .45cqw #ff942c,0 0 .9cqw #ff674b}
@@ -130,6 +132,8 @@ main:fullscreen #screen span{display:none}
 #hud[data-speaker] #message{z-index:2;inset:auto 2.7% 3.2% auto;width:auto;font-size:1.1cqw;color:#dfdbf1}
 #hud[data-speaker] #pause{z-index:2}
 #danger{box-shadow:inset 0 0 9cqw #f01842;opacity:0}
+/* 中破のひび。復帰が近づくほど --hole が広がり、画面の外へ引いていく。 */
+#cracks{opacity:0;mask-image:radial-gradient(farthest-corner,transparent var(--hole,48%),#000 calc(var(--hole,48%) + 24%))}
 @media(prefers-reduced-motion:reduce){#night *{transition:none!important}}
 /* 弾幕工房 */
 #cover.workshop{background:linear-gradient(90deg,#03051af2,#070a2be0 60%,#080a26c4)}
@@ -179,3 +183,36 @@ main:fullscreen #screen span{display:none}
  #wsDraw,#wsPad{width:36cqw}#wsPad{height:36cqw}
  #wsTune{left:41.5cqw;width:28.5cqw}
 }
+/* 操作の案内 */
+#keys{position:absolute;left:50%;bottom:3.4%;transform:translateX(-50%);display:flex;gap:2.2cqw;font:500 .92cqw/1 "Yu Gothic UI",Meiryo,sans-serif;color:#dfeaff;pointer-events:none;text-shadow:0 0 .4cqw #020514,0 0 .2cqw #020514}
+#keys[hidden]{display:none}
+#keys b{display:block;margin-bottom:.55em;font-weight:500;letter-spacing:.14em;color:#ffdda9}
+#keys p{display:flex;gap:.9em;margin:0 0 .4em}
+#keys i{font-style:normal;display:flex;align-items:center;gap:.4em;white-space:nowrap}
+#keys kbd{font:600 .95em/1 Georgia,"Yu Gothic UI",sans-serif;min-width:1.9em;padding:.42em .45em;text-align:center;color:#eef4ff;background:#0a1336d9;border:1px solid #a9bfec8f;border-bottom-width:.2em;border-radius:.35em}
+#keys kbd.wide{min-width:7em}
+#leftHand p:nth-of-type(1){padding-left:4.2em}#leftHand p:nth-of-type(2){padding-left:1em}
+#rightHand{display:grid;grid-template-columns:auto auto;column-gap:1em;align-content:start}
+#rightHand b{grid-column:1/3}
+#rightHand svg{height:6.4em;fill:#0a1336d9;stroke:#a9bfec8f;stroke-width:2}
+#rightHand p{flex-direction:column;gap:.45em}
+#rightHand kbd{min-width:5.6em}
+#rightHand svg [data-key=click]{fill:#ffcb6a55}#rightHand svg [data-key=spark]{fill:#8fe9ff99}
+#keys .on{color:#fff3cf}
+#keys .on kbd{background:#ffce73;color:#2a1405;border-color:#fff2cc;box-shadow:0 0 .9em #ffb84f}
+#keys svg .on{fill:#ffce73!important}
+#keys.big{left:auto;right:3.2%;bottom:12.4%;transform:none;font-size:1.2cqw;gap:2.6cqw;padding:1.3cqw 1.7cqw 1cqw;background:linear-gradient(100deg,#050a26d9,#0a0d30b8);border:1px solid #a9bfec38;border-radius:.6cqw}
+/* キー設定 */
+#panel.broad{width:84%}
+#binds{display:flex;gap:4cqw;margin-top:-.4cqw}
+#binds>div{display:flex;flex-direction:column;gap:.42cqw}
+#explain #binds p{display:flex;align-items:center;gap:.55cqw;margin:0}
+#binds span{width:12.6cqw;color:#ffe5a7;white-space:nowrap}
+#binds>div:first-child span{width:6cqw}
+#night #binds button{width:9.4cqw;padding:.42cqw .3cqw;font:500 1.2cqw/1.35 Georgia,"Yu Gothic UI",Meiryo,sans-serif;text-align:center;white-space:nowrap;color:#eef4ff;background:#0a1336d9;border:1px solid #a9bfec70;border-bottom-width:.18cqw;border-radius:.35cqw}
+#night #binds button.active{border-color:#ffda9a;color:#ffdca3}
+#night #binds button.waiting{color:#2a1405;background:#ffce73;border-color:#fff2cc;box-shadow:0 0 1cqw #ffb84f}
+#binds .none span{color:#ff9d9d}#binds .none span::after{content:"　未設定";font-size:.9em}
+#explain #bindNote{min-height:1.85em;margin:1.1cqw 0 0;color:#ffdda9}
+#menu.pair{flex-direction:row;width:60cqw}#menu.pair button{flex:1}
+#rightHand.noClick svg [data-key=click],#rightHand.noWheel svg [data-key=spark]{fill:none!important}

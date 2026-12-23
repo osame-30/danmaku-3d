@@ -84,6 +84,7 @@ footer{display:block;bottom:2.7%;text-align:center}
 </nav></footer>
 <section id="night" aria-label="星渡り　第一面">
  <div id="hud" hidden>
+  <canvas id="cracks" width="1920" height="1080" aria-hidden="true"></canvas>
   <div id="chapter"><span id="part"></span><div id="partTitle"></div></div>
   <div id="life"><div id="bossLine"><span id="enemy"></span><span id="rounds"></span><span id="timer"></span></div>
    <div id="health"><div id="wound"></div><div id="heart"></div></div>
@@ -91,8 +92,8 @@ footer{display:block;bottom:2.7%;text-align:center}
   <div id="points"><small>SCORE</small> <span id="score"></span><div id="graze"></div></div>
   <div id="hp">
    <canvas id="furnace" width="320" height="320" aria-hidden="true"></canvas>
-   <span id="lives"></span><div id="mana"><i></i></div>
-   <div id="sparkPrompt"><kbd>X</kbd><span id="spellKey"></span></div>
+   <span id="lives"></span><span id="stars" role="img" aria-label="貯めた星">★★★</span><div id="mana"><i></i></div>
+   <div id="sparkPrompt"><kbd data-slot="spark 1"></kbd><span id="spellKey"></span></div>
   </div>
   <div id="navInfo"><div id="bearing"></div><span id="pace2"></span></div>
   <button id="pause" aria-label="一時停止">Ⅱ</button>
@@ -128,8 +129,21 @@ footer{display:block;bottom:2.7%;text-align:center}
   <div id="footerKeys">↑ ↓　選択　　 Z / ENTER　決定　　X / Esc　戻る</div>
   <div id="options">
    <button id="controls">操作方法</button>
+   <button id="config">K　キー設定</button>
    <button id="audio"></button>
    <button id="screen" aria-label="全画面"><span>F　全画面推奨　</span>⛶</button>
+  </div>
+ </div>
+ <div id="keys" hidden>
+  <div id="leftHand"><b>左手　動く</b>
+   <p><i data-key="KeyW ArrowUp"><kbd data-slot="far 0"></kbd>奥へ</i><i data-key="KeyT"><kbd data-slot="lock 0"></kbd>ロックオン切替</i></p>
+   <p><i data-key="KeyA ArrowLeft"><kbd data-slot="left 0"></kbd>左</i><i data-key="KeyS ArrowDown"><kbd data-slot="near 0"></kbd>手前へ</i><i data-key="KeyD ArrowRight"><kbd data-slot="right 0"></kbd>右</i></p>
+   <p><i data-key="ShiftLeft ShiftRight"><kbd data-slot="dash 0"></kbd>加速</i><i data-key="spark"><kbd data-slot="spark 1"></kbd>マスパ</i></p>
+   <p><i data-key="ControlLeft ControlRight"><kbd data-slot="down 0"></kbd>下へ</i><i data-key="Space KeyE"><kbd data-slot="up 0"></kbd>上へ</i></p>
+  </div>
+  <div id="rightHand"><b>右手　撃つ・見る</b>
+   <svg viewBox="0 0 60 84" aria-hidden="true"><rect x="3" y="3" width="54" height="78" rx="26"/><path data-key="click" d="M29 3v31H3V29A26 26 0 0 1 29 3z"/><path d="M31 3v31h26V29A26 26 0 0 0 31 3z"/><rect data-key="spark" x="24.5" y="11" width="11" height="20" rx="5.5"/></svg>
+   <p><i data-key="click KeyJ KeyZ"><kbd data-slot="shot 0"></kbd>射撃　長押しで連射</i><i data-key="spark"><kbd data-slot="spark 0"></kbd><span id="sparkHow"></span></i><i data-key="look"><kbd>動かす</kbd>視点　ロックオンなしの時</i></p>
   </div>
  </div>
 </section>
@@ -226,6 +240,8 @@ function cherry(){
  return c;
 }
 let reimu=null,model3D=null,heading=0,ribbonLag=0,sleeveLag=0;
+// 何も起きていない時の、色調と爆発の値。
+const calm={tone:[1,1,1,0],bang:[0,0,0,0],wave:[0,0,0,0],crest:[0,0,0,0],bend:[0,0,0,0],heat:[0,0,0],crestU:[1,0,0],crestV:[0,1,0],pull:0,lit:[0,0,0,0]};
 // Preserve depth cues without covering the pilot during a close pass.
 // Marisa is about 65px tall in her neutral flight frames, excluding the trail.
 const shrineHeight=k=>58*pow(min(1,k/41.5),.46);
@@ -337,7 +353,8 @@ function renderer(){
   out vec2 uv;
   void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`,`
   in vec2 uv;out vec4 result;
-  uniform sampler2D tree,grain,emission,gate;
+  uniform sampler2D tree,grain,emission,gate,shrineView,shrineMirror;
+  uniform vec2 sacred;
   uniform vec4 season;
   uniform vec4 camera;
   uniform float lake,deck,focal;
@@ -345,6 +362,14 @@ function renderer(){
   uniform vec3 R,U,B;
   uniform vec4 flareOrigin,flareAxis;
   uniform float flareAge,flareRadius;
+  // 被弾と星の爆発。tone: 彩度・明るさ・対比・反転　bang: 位置と強さ　wave: 波の半径と強さ、筋の長さと強さ
+  // crest: 星形の波の半径・濃さ・中の光・回転　bend: 画面での中心、歪みの半径と幅
+  uniform sampler2D sparkle;
+  uniform vec4 tone,bang,wave,crest,bend;
+  uniform vec3 heat,crestU,crestV;
+  uniform float pull;
+  vec2 sight;
+  float reach=1000.,gleam=0.;
   // A round entrance followed by a constant-radius shaft.
   vec3 prism(vec3 dir){
    float power=flareOrigin.w;
@@ -411,6 +436,18 @@ function renderer(){
    }
   }
 
+  // 3Dで描いた神社を景色に重ねる。色は平方根で収めてあるので二乗で戻す
+  void sanctuary(sampler2D view,vec2 at,inout float limit,inout vec3 col){
+   if(sacred.x<=0.)return;
+   vec4 s=textureLod(view,at,0.);
+   vec3 c=s.rgb/max(s.a,.004);c*=c*2.;
+   c*=mix(vec3(1.),vec3(1.12,.80,.84),season.z*.7)*mix(vec3(1.),vec3(.66,.56,.86),season.w*.8);
+   c=mix(c,vec3(.25,.19,.40),.10+.75*smoothstep(170.,460.,sacred.y));
+   col=mix(col,c,s.a*sacred.x);
+   vec3 halo=textureLod(view,at,4.).rgb;halo*=halo*2.;
+   col+=max(halo-vec3(.10,.09,.20),vec3(0.))*vec3(.9,.55,.3)*sacred.x;
+   if(s.a>.5)limit=min(limit,sacred.y);
+  }
   vec3 landscape(vec3 o,vec3 ray){
    float time=camera.w;
    vec3 d=ray;
@@ -425,6 +462,7 @@ function renderer(){
     ripple=(mist(loc*.55+vec2(time*.58,.32*time))-.5)*.075;
     ripple+=(n(loc*2.-time*.82)-.5)*.013;
     d=normalize(vec3(ray.x,-ray.y+ripple,ray.z));
+    gleam=1.+ripple;
     o.y=2.*lake-o.y;
     slope=d.y/max(.001,length(d.xz));
    }
@@ -453,6 +491,7 @@ function renderer(){
     col=mix(col,rock,edge);
     if(edge>.5)limit=dist;
    }
+   if(water)sanctuary(shrineMirror,sight+vec2(ripple*.22,ripple*.9),limit,col);else sanctuary(shrineView,sight,limit,col);
    trees(o,face,slope,limit,col);
    if(season.x>0.)gates(o,face,slope,limit,col);
    // Draw scenery between the eye and the water after the reflected view.
@@ -464,6 +503,7 @@ function renderer(){
     o=camera.xyz;
     slope=ray.y/max(.001,length(ray.xz));
     limit=waterDist;
+    sanctuary(shrineView,sight,limit,col);
     trees(o,face,slope,limit,col);
    if(season.x>0.)gates(o,face,slope,limit,col);
    }
@@ -481,18 +521,72 @@ function renderer(){
     cloud+=vec3(.18,.32,.39)*breach.w*exp(-abs(edge)*.45);
     col=mix(col,cloud+glow*.19,mix(opacity*.48,.48+.5*sunlight,cover)*(1.-gap));
    }
+   reach=limit/max(.001,length(ray.xz));
    return mix(col,vec3(.61,.62,.82),.34*exp(-abs(camera.y-deck)*1.3));
   }
+  vec3 hue(float a){return .55+.45*cos(vec3(0.,2.1,4.2)+a);}
+  // 爆発の光が空気ににじむ。筋は向きごとに長さが違う。
+  vec3 blaze(vec3 c,vec3 dir,bool mirrored){
+   vec3 a=c-camera.xyz;
+   float z=max(0.,dot(a,dir));
+   vec3 w=dir*z-a;
+   float d=length(w);
+   vec3 l=heat*(1.1*exp(-d*.8)+.16/(1.+d*d*.12))+vec3(1.,.85,.6)*1.5*exp(-d*d*3.4);
+   if(mirrored)return l*bang.w;
+   if(wave.w>0.){
+    vec2 q=vec2(dot(w,R),dot(w,U))/max(d,.001);
+    float f=n(q*31.+bang.xz*7.)*.62+n(q*83.+bang.zx*5.)*.38,len=wave.z*(.1+1.9*f*f*f),s=1.-d/max(len,.01);
+    vec3 c=crest.y>0.?hue(4.*atan(q.x,q.y))*.8:heat*1.5;
+    if(s>0.)l+=wave.w*s*(.35+s)*mix(c,vec3(1.3,.85,.34),smoothstep(.35,.95,s))*2.1;
+   }
+   return l*bang.w*smoothstep(-2.,2.,reach-z);
+  }
+  // 星形の波。放った場所に立つ面の上を広がるので、飛び回ると傾いて見える。
+  vec3 starWave(vec3 dir){
+   vec3 axis=cross(crestU,crestV);
+   float z=dot(bang.xyz-camera.xyz,axis)/dot(dir,axis);
+   if(z<.3||z>reach)return vec3(0.);
+   vec3 q=camera.xyz+dir*z-bang.xyz;
+   vec2 s=vec2(dot(q,crestU),dot(q,crestV));
+   float a=abs(mod(atan(s.x,s.y)+crest.w+.628319,1.256637)-.628319);
+   float u=length(s)*(cos(a)+2.04*sin(a))/crest.x,inside=1.-smoothstep(.985,1.,u);
+   vec3 l=vec3(1.,.9,.62)*(exp(-abs(u-1.)*crest.x*8.)*2.4+exp(-abs(u-1.)*crest.x*1.5)*.3);
+   l+=hue((1.-u)*17.)*inside*smoothstep(.66,.97,u)*.9;
+   l+=vec3(1.,.56,.09)*inside*crest.z*(.5+1.3*u*u);
+   for(int i=1;i<4;i++){float k=1.-.17*float(i);l+=hue(2.*float(i))*exp(-abs(u-k)*crest.x*7.)*.42;}
+   return l*crest.y;
+  }
   void main(){
-   vec2 p=(uv-.5)*vec2(960.,-540.);
+   vec2 off=(uv-bend.xy)*vec2(960.,540.);
+   float far=length(off),lens=(far-bend.z)/(16.+bend.z*.13);
+   sight=uv-off/max(far,1.)*bend.w*exp(-lens*lens)/vec2(960.,540.);
+   vec2 p=(sight-.5)*vec2(960.,-540.);
    vec3 dir=normalize(p.x*R-(p.y+35.)*U-focal*B);
    vec3 bg=landscape(camera.xyz,dir);
    bg*=1.-.22*season.w;
-   vec3 light=textureLod(emission,uv,0.).rgb;
-   light+=textureLod(emission,uv,2.45).rgb*.65+textureLod(emission,uv,4.5).rgb*1.23;
+   vec3 light=textureLod(emission,sight,0.).rgb;
+   light+=textureLod(emission,sight,2.45).rgb*.65+textureLod(emission,sight,4.5).rgb*1.23;
+   if(pull>0.)for(int i=1;i<8;i++)light+=textureLod(emission,mix(sight,bend.xy,.05*float(i)),1.6).rgb*pull*.15;
    vec3 c=bg+light+prism(dir);
    c=min(c,vec3(.69))+ .31*(1.-exp(-max(c-.69,vec3(0.))*3.23));
-   result=vec4(c*(1.-.45*dot(uv-.5,uv-.5)),1.);
+   c*=1.-.45*dot(uv-.5,uv-.5);
+   c=mix(vec3(dot(c,vec3(.213,.715,.072))),c,tone.x)*tone.y;
+   c=clamp((c-.5)*tone.z+.5,0.,1.);
+   c=mix(c,1.-c,tone.w);
+   // ここから先の光は、世界の色が抜けても残る。
+   vec3 f=textureLod(sparkle,sight,0.).rgb*1.2+textureLod(sparkle,sight,2.3).rgb*.5+textureLod(sparkle,sight,4.4).rgb*.65;
+   if(bang.w>0.){
+    float gap=distance(camera.xyz+dir*reach,bang.xyz);
+    f+=blaze(bang.xyz,dir,false);
+    if(gleam>0.)f+=.5*blaze(vec3(bang.x,2.*lake-bang.y,bang.z),normalize(dir+vec3(0.,(gleam-1.)*2.6,0.)),true);
+    f+=(bg+.012)*heat*(bang.w*30./(1.+gap*gap*.05)+wave.y*5.*exp(-abs(gap-wave.x)*.55));
+    if(crest.y>0.)f+=starWave(dir);
+   }
+   // 強い光の後ろの景色は沈める。そのまま足すと、夜の青と混ざって白茶ける。
+   float peak=max(f.r,max(f.g,f.b));
+   vec3 dim=c*(.22+.78*exp(-1.3*peak));f/=1.+.13*peak;
+   c=mix(1.-(1.-dim)*exp(-1.25*f),c*exp(-1.3*(f.r+f.g*.5)*(1.08-heat)),tone.w);
+   result=vec4(c,1.);
   }`);
  const tex=gl.TEXTURE_2D;
  function texture(i,src){
@@ -520,17 +614,25 @@ function renderer(){
   gl.texParameteri(tex,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(tex,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
  }
- const emission=texture(0);
- const fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
- gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,emission,0);
+ // 光る点の描き先は2枚。sparkle は、色が抜けた世界でも色を保つ星と火の粉。
+ const target=i=>{
+  const image=texture(i),fb=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,tex,image,0);return fb;
+ };
+ const sparkle=target(8),fb=target(0);
  gl.useProgram(sparks);gl.uniform1i(gl.getUniformLocation(sparks,'wings'),2);
  gl.useProgram(composite);
  const loc=name=>gl.getUniformLocation(composite,name);
  gl.uniform1i(loc('tree'),1);gl.uniform1i(loc('grain'),3);gl.uniform1i(loc('emission'),0);
  const season=loc('season');gl.uniform1i(loc('gate'),6);
+ const sacred=loc('sacred');gl.uniform1i(loc('shrineView'),4);gl.uniform1i(loc('shrineMirror'),7);
+ const sanctuary=stage&&window.makeShrineScene?.(gl,program); // 公開版には神社のファイルが無い
+ gl.useProgram(composite);
  gl.uniform1f(loc('deck'),cloudY);gl.uniform1f(loc('lake'),lake);
  const camera=loc('camera'),flareOrigin=loc('flareOrigin'),flareAxis=loc('flareAxis'),flareAge=loc('flareAge'),flareRadius=loc('flareRadius');
  const focal=loc('focal'),breach=loc('breach');
+ gl.uniform1i(loc('sparkle'),8);
+ const flashes=['tone','bang','wave','crest','bend','heat','crestU','crestV','pull'].map(k=>[k,loc(k)]);
  const rAxis=loc('R'),uAxis=loc('U'),bAxis=loc('B');
  const stream=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,stream);
  gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
@@ -541,21 +643,28 @@ function renderer(){
   $('appearance').textContent='V　霊夢 '+reimu;
   $('appearance').hidden=false;delete window.reimuLocal;
  }).catch(console.error);
- function batch(data,n,type){
-  if(!n)return;
-  gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW,0,n);
-  gl.drawArrays(type,0,n/7);
+ function batch(data,from,to,type){
+  if(to<=from)return;
+  gl.bufferData(gl.ARRAY_BUFFER,data,gl.STREAM_DRAW,from,to-from);
+  gl.drawArrays(type,0,(to-from)/7);
  }
  return ()=>{
+  const holy=sanctuary?sanctuary(stage.shrine):[0,0];
+  const [dots,rays]=stage?.fx||[np,nl];
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);gl.clear(gl.COLOR_BUFFER_BIT);
   gl.bindBuffer(gl.ARRAY_BUFFER,stream);
   gl.enable(gl.BLEND);gl.useProgram(sparks);
-  batch(lines,nl,gl.LINES);batch(points,np,gl.POINTS);
+  batch(lines,0,rays,gl.LINES);batch(points,0,dots,gl.POINTS);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,sparkle);gl.clear(gl.COLOR_BUFFER_BIT);
+  batch(lines,rays,nl,gl.LINES);batch(points,dots,np,gl.POINTS);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.disable(gl.BLEND);
+  gl.activeTexture(gl.TEXTURE8);gl.generateMipmap(tex);gl.activeTexture(gl.TEXTURE0);
   gl.generateMipmap(tex);gl.useProgram(composite);
+  const now=stage?.flare||calm;
+  for(const [k,at] of flashes)k==='pull'?gl.uniform1f(at,now.pull):now[k].length>3?gl.uniform4fv(at,now[k]):gl.uniform3fv(at,now[k]);
   gl.uniform3fv(rAxis,right);gl.uniform3fv(uAxis,up);gl.uniform3fv(bAxis,back);
   gl.uniform4f(camera,cam[0],max(lake+.14,cam[1]),cam[2],clock);
-  gl.uniform1f(focal,F);
+  gl.uniform1f(focal,F);gl.uniform2f(sacred,...holy);
   if(stage)gl.uniform4f(season,stage.gates,stage.travel,stage.red,stage.eclipse);
   if(beam){
    gl.uniform4f(flareOrigin,...beam.from,beamPower());
@@ -613,7 +722,11 @@ let blazeAt=-10,blazeDir=[1,0,0];
 let blazeView=null;
 const blazeDuration=3.5,blazeInterval=blazeDuration+2;
 const blazeTrail=[];
+// 飛んだ向きへ、魔理沙が画面の中で動く。カメラが少し遅れて追う分。
+let sway=[0,0,0],surge=1;
+const lag=(v,limit)=>limit*Math.tanh(v*.085/limit);
 function home(){
+ sway=[0,0,0];
  blazeView=null;blazeAt=-10;blazeTrail.length=0;
  sealCast=null;
  heading=ribbonLag=sleeveLag=0;
@@ -1031,13 +1144,14 @@ function drawRainbow(){
  }
 }
 function beginCast(source){
+ if(stage?.parry())return;
  if(!hold&&!frozen&&t-beamAt>=beamEnd+cooldown)hold={source,at:t};
 }
 function chargeFraction(){
  return hold?clamp((t-hold.at-holdDelay)/(fullHold-holdDelay),0,1):0;
 }
 function releaseCast(source){
- if(!hold||hold.source!==source)return;
+ if(!hold||hold.source!==source||stage?.parry())return;
  const fill=chargeFraction();
  shotRadius=beamRadius*(1+.5*fill);
  beamEnd=tapDuration+(maxDuration-tapDuration)*fill;
@@ -1051,7 +1165,7 @@ function beamPower(){
  return smooth(0,.16,age)*smooth(beamEnd,beamEnd-.44,age);
 }
 function flightScale(){
- return frozen?1:1-.4*beamPower();
+ return frozen?1:(1-.4*beamPower())*(stage?.broken?.31:1);
 }
 // Straight comets keep their launch direction. Seekers bend toward the moving butterfly.
 const comets=[],lasers=[],violet=[135,72,255];
@@ -1532,8 +1646,8 @@ function drawSweeps(){
 }
 function updateDuel(p,dt=0,before=p,previousOrigin=origin){
  const fire=!stage||stage.canFire;
- const firing=fire&&(laserTap||key("KeyJ","KeyZ")||key("PointerStar"));
  const cursor=fire&&(mouseAim||mouseTap)?cursorTarget(mouseAim||mouseTap):null;
+ const firing=fire&&(laserTap||key("KeyJ","KeyZ")||key("PointerStar")||!!cursor);
  magicFlight(p,magic&&firing,dt,magic?cursor:null,previousOrigin);
  laserTap=false;mouseTap=null;
  updateSweeps(magic&&firing&&sweepOn,p,dt,previousOrigin);
@@ -1732,8 +1846,9 @@ function thread(pos,prev,color,r,f,flare=false){
  if(prev&&project(...prev,trail))ray(mote.x,mote.y,trail.x,trail.y,color,f);
 }
 function drawStardust(){
+ const lit=stage?.mend??1;
  for(let i=1;i<dust.length;i++){
-  const s=dust[i],prev=dust[i-1],age=t-s.time,f=smooth(5.6,.8,age);
+  const s=dust[i],prev=dust[i-1],age=t-s.time,f=smooth(5.6,.8,age)*lit;
   if(s.moved){
    const q=s.time*11,h=min(age,2);
    const sparkle=sin(q*1.7)>.78;
@@ -1833,11 +1948,12 @@ function fly(dt){
  clock+=dt;
  const [side,high,forward]=steering();
 
- const boost=key('ShiftLeft','ShiftRight');
+ const boost=key('ShiftLeft','ShiftRight')&&!stage?.broken;
  charge=clamp(charge+dt*(boost&&(side||high||forward)?1:-2.8),0,2.2);
  const scale=flightScale()*(boost?32+36*smooth(.24,2.2,charge):16)/max(1,hypot(side,high,forward));
  const k=1-exp(-dt/.115);
  vel=mix(vel,[side*scale,high*scale,forward*scale],k);
+ sway=mix(sway,[lag(vel[0],1.7),lag(vel[1],1.05),lag(vel[2],2.3)],1-exp(-dt/.2));
  bank+=k*(side-bank);lift+=k*(high-lift);
  if(blazing()){
   if(frozen)return;
@@ -1873,6 +1989,7 @@ function fly(dt){
 const CX=480,CY=235;
 let cam,right,up,back;
 function camera(){
+ surge=1;
  if(blazeView&&blazing()){
   cam=add(add(origin,P),blazeView.offset);
   ({back,right,up}=blazeView);
@@ -1882,7 +1999,9 @@ function camera(){
  const pullTime=hold?t-hold.at-holdDelay:age+aimLead;
  const pull=locked?smooth(0,.62,pullTime)*(hold?1:smooth(beamEnd+.32,beamEnd-.46,age)):0;
  const follow=dodge&&locked&&joined?unit(add(P,slip)):N;
- cam=add(add(add(P,follow,7+pull*5.1),V,2.65+pull*1.25),U,pull*9.2);
+ const reach=7+pull*5.1,drift=mul(sway,1-pull);
+ surge=reach/(reach+drift[2]);
+ cam=add(add(add(P,follow,reach+drift[2]),V,2.65+pull*1.25-drift[1]),U,pull*9.2-drift[0]);
  back=locked&&joined&&!stage?.road?unit(add(cam,slip)):unit(add(add(N,V,.104),U,pull*.21));
  right=pull||dodge?unit(cross(V,back)):U;
  cam=add(cam,origin);
@@ -2348,7 +2467,7 @@ const rider=(()=>{
  shader(gl.VERTEX_SHADER,`
  layout(location=3) in vec4 joint;
  layout(location=0) in vec3 pos;layout(location=1) in vec3 normal;layout(location=2) in vec2 tag;
- uniform vec4 drive,cloth,spell,misc,hand,wind;
+ uniform vec4 drive,cloth,spell,misc,hand,wind;uniform float lost;
  out vec3 norm;flat out int mat;
  mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
  vec3 turned(vec3 v,float roll,float pitch,float yaw){v.xz=rot(roll)*v.xz;v.yz=rot(pitch)*v.yz;v.xy=rot(yaw)*v.xy;v.yz=rot(.28)*v.yz;return v;}
@@ -2567,11 +2686,13 @@ const rider=(()=>{
    arm.x+=4.*sin(3.14159*k);
    p=mix(p,arm,hand.z*smoothstep(11.,19.,rest.y));
   }
+  // 中破すると帽子（部品1〜4）が飛んでいき、復帰で戻ってくる。
+  if(id>=1&&id<=4)p.xz=vec2(4.,62.)+rot(-5.*lost)*(p.xz-vec2(4.,62.))*(1.-lost)+lost*vec2(74.,16.);
   norm=v;
   gl_Position=vec4(p.x/96.,p.z/96.,p.y/160.,1.);
  }`);
  shader(gl.FRAGMENT_SHADER,`
- in vec3 norm;flat in int mat;uniform sampler2D palette;uniform vec4 spell;out vec4 color;
+ in vec3 norm;flat in int mat;uniform sampler2D palette;uniform vec4 spell,lit;out vec4 color;
  vec3 col(int i){return texelFetch(palette,ivec2(i,mat),0).rgb;}
  void main(){
   vec3 n=normalize(norm);if(n.y>0.)n=-n;
@@ -2582,6 +2703,7 @@ const rider=(()=>{
   c=mix(c,col(4),edge*.78);
   vec3 iridescence=.66+.34*cos(vec3(0.,2.1,4.2)+gl_FragCoord.y*.12);
   c+=spell.y*(.16*max(0.,n.x)+edge*.53)*iridescence;
+  c=1.-(1.-min(c,1.))*exp(-lit.rgb*lit.a*(.06+.24*l+1.1*edge));
   color=vec4(c,1.);
  }`);
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -2602,12 +2724,14 @@ const rider=(()=>{
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,5,colors.length,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(colors.flatMap(row=>row.split(' ').flatMap(s=>[...s.match(/../g).map(x=>parseInt(x,16)),255]))));
  gl.enable(gl.DEPTH_TEST);
- const u=['drive','cloth','spell','misc','hand','wind'].map(k=>gl.getUniformLocation(program,k));
- let last=-1,wasTitle=false;
+ const u=['drive','cloth','spell','misc','hand','wind'].map(k=>gl.getUniformLocation(program,k)),lostAt=gl.getUniformLocation(program,'lost'),litAt=gl.getUniformLocation(program,'lit');
+ let last=-1,wasTitle=false,lost=0;
  const q=new Float32Array(7),rate=new Float32Array(7);
  function draw(g,x,y,size,title){
   const dt=clock-last,reset=dt<0||dt>.3||title!==wasTitle;
   last=clock;wasTitle=title;
+  const bare=!title&&stage?.broken?1:0;
+  lost=reset?bare:lost+(bare-lost)*(1-Math.exp(-dt*4.6));gl.uniform1f(lostAt,lost);gl.uniform4fv(litAt,!title&&stage?.flare?.lit||calm.lit);
   const rush=!title&&blazing(),age=t-beamAt,after=age-beamEnd;
   const live=!title&&age>=0&&after<0;
   const gathering=!title&&!!hold,fill=gathering?chargeFraction():0;
@@ -2675,18 +2799,21 @@ const rider=(()=>{
 })();
 
 function pilot(){
- const x=player.x,y=player.y;
+ const x=player.x,y=player.y,pose=stage?.pose;
+ if(pose){ctx.save();ctx.translate(x+pose.x,y+pose.y);ctx.rotate(pose.a);ctx.scale(pose.k,pose.k);ctx.translate(-x,-y)}
  ctx.save();ctx.translate(x,y);ctx.rotate(bank*.09-lift*.06);
  for(let j=0;j<22;j++){
   const q=fract(j*.618+clock*1.8);
   ctx.globalAlpha=.86*(1-q);
-  ctx.fillStyle=j%3?'#9cf5ff':'#ffd890';
+  // 中破中は星がくすみ、復帰が近づくほど一粒ずつ灯る。
+  ctx.fillStyle=j/22>=(stage?.mend??1)?'#76708f':j%3?'#9cf5ff':'#ffd890';
   ctx.fillRect(6-(13+q*52)*bank+sin(j*17+clock*5)*q*11,18+q*(55+14*lift),2,3+6*(1-q));
  }
  ctx.globalAlpha=1;
  ctx.shadowColor=clock-hitAt<.35?'#ff4679':'#a0e6ff';ctx.shadowBlur=clock-hitAt<.35?16:4;
  ctx.restore();
- rider(ctx,x,y,97,false);
+ rider(ctx,x,y,97*surge**.8,false);
+ if(pose)ctx.restore();
  for(const [cx,cy,r,c,f,tailX,tailY] of over){
   if(tailX!==undefined){
    ctx.save();ctx.translate(cx,cy);ctx.rotate(Math.atan2(cy-tailY,cx-tailX));
@@ -2700,6 +2827,7 @@ function pilot(){
   ctx.fillStyle=ctx.shadowColor;ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();
   ctx.fillStyle='#fffee6';ctx.beginPath();ctx.arc(cx,cy,r*.56,0,TAU);ctx.fill();ctx.restore();
  }
+ if(pose&&hypot(pose.x,pose.y)>9)return;
  ctx.fillStyle='#deffff';ctx.beginPath();ctx.arc(x,y,3.7,0,TAU);ctx.fill();
 }
 let draw,last,shownPhase=-1;
@@ -2731,7 +2859,7 @@ function frame(ms){
  $('cast').setAttribute('aria-pressed',!!beam);
  const fill=chargeFraction(),remaining=beamEnd+cooldown-age;
  $('beamLabel').textContent=fill>0?(fill===1?'最大！':Math.floor(fill*100)+' %'):age<beamEnd?'照射中':remaining>0?remaining.toFixed(1)+' 秒':'虹星砲';
- $('notice').textContent=clock-hitAt<.48?'被 弾':frozen?'時間停止中　・　飛行できます':!locked?'自由飛行　／　T で再び注目':'';
+ $('notice').textContent=clock-hitAt<.48?'被 弾':frozen?'時間停止中　・　飛行できます':!locked?'自由飛行　／　'+label('lock',0)+' で再び注目':'';
  requestAnimationFrame(frame);
 }
 function buttons(){
@@ -2739,12 +2867,12 @@ function buttons(){
  $('sound').setAttribute('aria-pressed',audible);
  $('level').textContent=leveling?'H　水平補正 ON':'H　水平補正 OFF';
  $('level').setAttribute('aria-pressed',leveling);
- $('lock').textContent=locked?'T　注目中':reimu?'T　霊夢を注目':'T　星蝶を注目';
+ $('lock').textContent=label('lock',0)+'　'+(locked?'注目中':reimu?'霊夢を注目':'星蝶を注目');
  $('lock').setAttribute('aria-pressed',locked);
  $('freeze').textContent=frozen?'再開':'時間停止';
  $('freeze').setAttribute('aria-pressed',frozen);
- $('moveHelp').innerHTML='<strong>WASD</strong>　'+(locked?'接近・離脱・旋回':'移動')+'　 <strong>Space / Ctrl</strong>　上昇・下降'+'　 <strong>Shift</strong>　加速　 <strong>G</strong>　時間停止　 <strong>左クリック</strong>　射撃　 <strong>右ドラッグ</strong>　'+(locked?'旋回':'視点移動');
- $('hint').textContent=locked?tips[trial]:'T で注目に戻る';
+ $('moveHelp').innerHTML='<strong>'+['far','left','near','right'].map(id=>label(id,0)).join('')+'</strong>　'+(locked?'接近・離脱・旋回':'移動')+'　 <strong>'+label('up',0)+' / '+label('down',0)+'</strong>　上昇・下降　 <strong>'+label('dash',0)+'</strong>　加速　 <strong>'+label('halt',0)+'</strong>　時間停止　 <strong>'+label('shot',0)+'</strong>　射撃　 <strong>右ドラッグ</strong>　'+(locked?'旋回':'視点移動');
+ $('hint').textContent=locked?tips[trial]:label('lock',0)+' で注目に戻る';
  Array.from($('trials').children).slice(0,6).forEach((b,i)=>b.setAttribute('aria-pressed',trial===i+1));
 }
 function selectTrial(id){
@@ -2792,8 +2920,19 @@ castButton.onlostpointercapture=e=>{if(hold?.source===e.pointerId)hold=null};
 castButton.onclick=e=>{if(!e.detail){beginCast('click');releaseCast('click')}};
 $('shoot').onclick=e=>{if(!e.detail&&!frozen){keys.add('PointerStar');updateDuel(add(origin,P));keys.delete('PointerStar')}};
 $('lock').onclick=()=>{
- locked=!locked;joined=false;passKey=false;vel=[0,0,0];buttons();
+ locked=!locked;joined=false;passKey=false;vel=[0,0,0];buttons();freeLook();
 };
+// ロックオンなしの間は、マウスを動かすだけで見回せる。照準は画面の中央。
+const looking=()=>document.pointerLockElement===art;
+function freeLook(){
+ if(locked||stage&&!stage.playing){if(looking())document.exitPointerLock();return}
+ if(!mobile&&!looking())Promise.resolve(art.requestPointerLock?.()).catch(()=>{});
+}
+document.addEventListener('pointerlockchange',()=>{
+ endPointer();
+ // Esc でマウスが離れた時は、そのまま一時停止にする。
+ if(!looking()&&!locked&&stage?.playing)$('pause').click();
+});
 $('freeze').onclick=()=>{frozen=!frozen;buttons()};
 $('home').onclick=()=>{
  home();frozen=false;blooms.length=0;birth=-1.15;serial=t=clock=hits=grazes=0;hitAt=grazeAt=-10;buttons();
@@ -2801,7 +2940,7 @@ $('home').onclick=()=>{
 };
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.querySelector('main').requestFullscreen?.()
  // 全画面の間は、Ctrl（下降）+ W（前進）でタブが閉じず、Esc で全画面が解けずに一時停止するようにする（Esc 長押しか F で戻る）
- .then(()=>navigator.keyboard?.lock?.(['KeyW','KeyT','Escape'])).catch(()=>{});
+ .then(lockKeys).catch(()=>{});
 document.addEventListener('click',e=>e.target.closest('button')?.blur());
 $('appearance').onclick=()=>{
  if(!model3D)return;
@@ -2816,20 +2955,80 @@ $('pattern').onclick=()=>{
  }
  patternLabel();
 };
+// キー設定。操作ごとに2枠あり、枠ごとに [ゲームが見る記号, 初めのキー] を持つ。
+// 押されたキーやマウスのボタンを、ここで枠の記号に読み替える。残りのコードは記号だけを見る。
+const actions={
+ far:['奥へ',['KeyW','KeyW'],['ArrowUp','ArrowUp']],near:['手前へ',['KeyS','KeyS'],['ArrowDown','ArrowDown']],
+ left:['左へ',['KeyA','KeyA'],['ArrowLeft','ArrowLeft']],right:['右へ',['KeyD','KeyD'],['ArrowRight','ArrowRight']],
+ up:['上へ',['Space','Space'],['KeyE','KeyE']],down:['下へ',['ControlLeft','ControlLeft'],['ControlRight','ControlRight']],
+ dash:['加速',['ShiftLeft','ShiftLeft'],['ShiftRight','ShiftRight']],
+ shot:['射撃',['KeyJ','Mouse0'],['KeyZ','KeyZ']],spark:['マスパ',['KeyK','Wheel'],['KeyX','KeyX']],
+ blaze:['ブレイジングスター',['KeyC','KeyC'],['KeyQ','KeyQ']],lock:['ロックオン切替',['KeyT','KeyT'],['KeyT','']],
+ halt:['時を止める',['KeyG','KeyG'],['KeyG','']]
+};
+const bindsKey='hoshiwatari.keys.v1',presets=()=>Object.fromEntries(Object.entries(actions).map(([id,[,a,b]])=>[id,[a[1],b[1]]]));
+const initial=new Set(Object.values(presets()).flat());
+let binds=presets(),bound=new Map(),layout=null;
+function rebind(next,store=true){
+ const used=new Set();binds=presets();bound=new Map();
+ for(const id in actions)[0,1].forEach(n=>{
+  let input=Array.isArray(next?.[id])?next[id][n]:null;if(!/^\w*$/.test(input??'?'))input=binds[id][n]; // 保存が壊れていれば初めのキー
+  if(input&&used.has(input))input='';
+  used.add(input);binds[id][n]=input;if(input)bound.set(input,actions[id][n+1][0]);
+ });
+ if(store)try{localStorage.setItem(bindsKey,JSON.stringify(binds))}catch{}
+ lockKeys();labels();
+}
+// 割り当てを外した初めのキーは、何もしない。どこにも出てこないキーは、そのまま通す。
+const sent=input=>bound.get(input)??(initial.has(input)?'':input);
+const keyNames={'':'—',Mouse0:'左クリック',Mouse2:'右クリック',Mouse3:'サイド 1',Mouse4:'サイド 2',Wheel:'ホイール',Space:'Space',
+ ControlLeft:'Ctrl',ControlRight:'右 Ctrl',ShiftLeft:'Shift',ShiftRight:'右 Shift',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',
+ NonConvert:'無変換',Convert:'変換',KanaMode:'かな'};
+const keyName=input=>keyNames[input]||(layout?.get(input)||input.replace(/^(Key|Digit)/,'').replace(/^Numpad/,'テンキー ')).replace(/^.$/,c=>c.toUpperCase());
+// 操作に割り当てたキーの名前。n を渡すと、その枠を先に見て1つだけ。
+const label=(id,n)=>{const list=binds[id];return n===undefined?list.filter(Boolean).map(keyName).join(' ／ ')||'—':keyName(list[n]||list[1-n])};
+function labels(){
+ for(const cap of document.querySelectorAll('[data-slot]')){
+  const [id,n]=cap.dataset.slot.split(' ');cap.textContent=label(id,+n);
+  cap.classList.toggle('wide',label(id,+n)==='Space');
+ }
+ $('sparkHow').textContent='マスパ　'+(label('spark',0)==='ホイール'?'回す・押して溜める':'長押しで溜める');
+ $('rightHand').classList.toggle('noClick',!fires('Mouse0'));$('rightHand').classList.toggle('noWheel',!bound.has('Wheel'));
+}
+// 全画面の間は、割り当てたキーをブラウザに渡さない。
+const lockKeys=()=>{if(document.fullscreenElement)navigator.keyboard?.lock?.(['Escape',...[...bound.keys()].filter(k=>!/^(Mouse|Wheel)/.test(k))])?.catch(()=>{})};
+navigator.keyboard?.getLayoutMap?.().then(map=>{layout=map;labels()},()=>{});
+const mouseInput=button=>button===1?'Wheel':'Mouse'+button;
+const fires=input=>/^Key[JZ]$/.test(sent(input)),aiming=e=>[1,4,2,8,16].some((mask,b)=>e.buttons&mask&&fires(mouseInput(b)));
 const shortcuts={KeyB:'pattern',KeyV:'appearance',KeyL:'style',KeyM:'sound',KeyH:'level',KeyT:'lock',KeyG:'freeze',KeyR:'home',KeyF:'full'};
 window.addEventListener('pointerdown',startWind);
 document.addEventListener('visibilitychange',updateWind);
 const flying=()=>!stage||stage.playing;
 // 窓のままだと Ctrl+W は止められないので、閉じる前に確認を出す
-window.addEventListener('beforeunload',e=>{if(flying()&&key('ControlLeft','ControlRight'))e.preventDefault()});
-window.addEventListener('wheel',e=>{if(e.ctrlKey&&flying())e.preventDefault()},{passive:false});
-window.addEventListener('keydown',e=>{
+let ctrlHeld=false;
+window.addEventListener('beforeunload',e=>{if(flying()&&ctrlHeld)e.preventDefault()});
+// マウスのボタンとホイールも、キーと同じ道を通す。射撃のボタンだけは、狙う場所が要るので aimOrSteer が見る。
+const press=input=>down({code:input,target:art,preventDefault(){}});
+// ホイールは、回しても押しても同じ操作。ひと回しで続けて届く分は、まとめて1回と数える。
+let spunAt=-1e9;
+window.addEventListener('wheel',e=>{
+ if(stage?.waiting){e.preventDefault();spunAt=e.timeStamp;stage.listen('Wheel');return}
+ if(!flying())return;
+ if(e.ctrlKey)e.preventDefault();
+ const fresh=e.timeStamp-spunAt>220;spunAt=e.timeStamp;
+ if(fresh&&!(e.buttons&4)){press('Wheel');release('Wheel')}
+},{passive:false});
+function down(e){
+ if(stage?.waiting){e.preventDefault();if(!e.repeat)stage.listen(e.code);return}
  if(e.altKey||e.metaKey||e.ctrlKey&&!flying())return;
  if(e.ctrlKey)e.preventDefault();
- if(stage&&stage.keydown(e))return;
+ const code=flying()?sent(e.code):e.code;
+ if(!code)return;
+ if(stage&&stage.keydown(e,code))return;
  startWind();
  if(e.target.tagName==='BUTTON'&&e.code==='Space')return;
- if(e.code==='KeyC'||e.code==='KeyQ'){
+ if(flying()&&bound.has(e.code))e.preventDefault();
+ if(code==='KeyC'||code==='KeyQ'){
   if(!e.repeat&&!frozen&&t-blazeAt>=blazeInterval){
    camera();
    blazeView={offset:add(cam,add(origin,P),-1),back,right,up};
@@ -2842,54 +3041,76 @@ window.addEventListener('keydown',e=>{
  }
  if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault();
  if(e.repeat)return;
- if((e.code==='KeyJ'||e.code==='KeyZ')&&!frozen)laserTap=true;
- if(magic&&/^(Digit|Numpad)[7890]$/.test(e.code)){
+ if((code==='KeyJ'||code==='KeyZ')&&!frozen)laserTap=true;
+ if(magic&&/^(Digit|Numpad)[7890]$/.test(code)){
   const toggle={7:'oldSeek',8:'newSeek',9:'arcMode',0:'sweep'};
-  $(toggle[e.code.at(-1)]).click();return;
+  $(toggle[code.at(-1)]).click();return;
  }
- if((e.code==='KeyK'||e.code==='KeyX')){beginCast(e.code);return}
- if(/^(Digit|Numpad)[1-6]$/.test(e.code)){selectTrial(Number(e.code.at(-1)));buttons();return}
- if(shortcuts[e.code])$(shortcuts[e.code]).click();else keys.add(e.code);
-});
-window.addEventListener('keyup',e=>{keys.delete(e.code);if((e.code==='KeyK'||e.code==='KeyX')&&(!stage||stage.playing))releaseCast(e.code)});
+ if(code==='KeyK'||code==='KeyX'){beginCast(code);return}
+ if(/^(Digit|Numpad)[1-6]$/.test(code)){selectTrial(Number(code.at(-1)));buttons();return}
+ if(shortcuts[code])$(shortcuts[code]).click();else keys.add(code);
+}
+function release(input){
+ const code=sent(input);keys.delete(code);
+ if((code==='KeyK'||code==='KeyX')&&flying())releaseCast(code);
+}
+window.addEventListener('keydown',e=>{ctrlHeld=e.ctrlKey;down(e)});
+window.addEventListener('keyup',e=>{ctrlHeld=e.ctrlKey;release(e.code)});
 function endPointer(){
  drag=null;mouseAim=null;art.classList.remove('steering');
 }
 window.addEventListener('blur',()=>{
- keys.clear();endPointer();hold=null;laserTap=false;mouseTap=null;
+ keys.clear();endPointer();hold=null;laserTap=ctrlHeld=false;mouseTap=null;
 });
 function aimOrSteer(e){
  if(stage&&!stage.playing)return;
- if(e.pointerType==='mouse'&&(e.buttons&1)&&!frozen){
+ const free=looking();
+ if(e.pointerType==='mouse'&&aiming(e)&&!frozen){
   const r=art.getBoundingClientRect();
-  const point=[clamp((e.clientX-r.left)*W/r.width,0,W),clamp((e.clientY-r.top)*H/r.height,0,H)];
+  const point=free?[CX,CY]:[clamp((e.clientX-r.left)*W/r.width,0,W),clamp((e.clientY-r.top)*H/r.height,0,H)];
   if(!mouseAim)mouseTap=point;
   mouseAim=point;
  }else mouseAim=null;
- const steering=!blazing()&&(e.pointerType!=='mouse'||!!(e.buttons&2));
+ if(free){
+  if(!blazing())steer(-e.movementX*.0021,e.movementY*.0021);
+  return;
+ }
+ const steering=!blazing()&&(e.pointerType!=='mouse'||!!(e.buttons&2)&&!bound.has('Mouse2'));
  art.classList.toggle('steering',steering&&!mouseAim);
  if(!steering){drag=null;return}
- if(!drag){drag=[e.clientX,e.clientY];return}
+ if(!drag){drag=[e.clientX,e.clientY,e.timeStamp];return}
  const factor=(locked?4*flightScale():-3)/art.clientWidth;
- const delta=(e.clientX-drag[0])*factor;
- const dy=(drag[1]-e.clientY)*factor;
+ let delta=(e.clientX-drag[0])*factor,dy=(drag[1]-e.clientY)*factor;
+ if(locked&&stage?.broken){
+  // 中破中は、指やマウスを速く振っても低速のまま。
+  const room=5*(e.timeStamp-drag[2])/1000/max(6,length3(P)),k=min(1,room/max(1e-6,hypot(delta,dy)));
+  delta*=k;dy*=k;
+ }
  if(locked){steerOrbit(delta,dy);skim()}
  else steer(delta,dy);
- drag=[e.clientX,e.clientY];
+ drag=[e.clientX,e.clientY,e.timeStamp];
 }
 art.onmousedown=e=>{
- if(e.button!==1)return;
- e.preventDefault();
- if(!stage||stage.playing&&stage.canFire)beginCast('wheel');
+ const input=mouseInput(e.button);
+ if(e.button===1)e.preventDefault();
+ if(flying()&&bound.has(input)&&!fires(input))press(input);
 };
-window.addEventListener('mouseup',e=>{if(e.button===1)releaseCast('wheel')});
+// キー設定で待っている間は、左以外のボタンも受け取る。左は欄そのもののクリックで決める。
+window.addEventListener('mousedown',e=>{if(stage?.waiting&&e.button){e.preventDefault();stage.listen(mouseInput(e.button))}},true);
+window.addEventListener('mouseup',e=>{
+ const input=mouseInput(e.button);
+ if(e.button>2&&bound.has(input))e.preventDefault();
+ if(bound.has(input)&&!fires(input))release(input);
+});
+window.addEventListener('contextmenu',e=>{if(stage?.binding)e.preventDefault()});
 art.onauxclick=e=>{if(e.button===1)e.preventDefault()};
 art.oncontextmenu=e=>e.preventDefault();
 art.onpointerdown=e=>{
- if(e.pointerType==='mouse'&&e.button!==0&&e.button!==1&&e.button!==2)return;
- art.setPointerCapture(e.pointerId);aimOrSteer(e);
+ if(e.pointerType==='mouse'&&e.button>2&&!aiming(e))return;
+ if(!looking())art.setPointerCapture(e.pointerId);
+ aimOrSteer(e);
 };
-art.onpointermove=e=>{if(art.hasPointerCapture(e.pointerId))aimOrSteer(e)};
+art.onpointermove=e=>{if(looking()||art.hasPointerCapture(e.pointerId))aimOrSteer(e)};
 art.onpointerup=art.onpointercancel=art.onlostpointercapture=endPointer;
 for(const [id,key] of [['shoot','PointerStar'],['inward','KeyW'],['outward','KeyS']]){
  const btn=$(id);
@@ -2897,6 +3118,8 @@ for(const [id,key] of [['shoot','PointerStar'],['inward','KeyW'],['outward','Key
  btn.onlostpointercapture=()=>keys.delete(key);
 }
 window.addEventListener('load',()=>{
+ let saved=null;try{saved=JSON.parse(localStorage.getItem(bindsKey))}catch{}
+ rebind(saved,false);
  reimu='手描き';
  home();frozen=false;buttons();
  if(location.hash!=='#lab')stage=createStage();
