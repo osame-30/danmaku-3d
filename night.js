@@ -44,7 +44,7 @@ function createStage(){
  let focus=null,groupStart=0,groupEnd=0,groupBasis=null;
  // 中破: 被弾で射撃と高速飛行を失う。生き延びれば戻り、その前にもう一度当たると終わり。
  // brink は喰らいボムを受け付ける残り時間（実時間の秒）。その間は世界がゆっくり進む。
- const brinkTime=.5,safeTime=1.5,mendTime=6,stopTime=.085,crashTime=1.05;
+ const brinkTime=.5,safeTime=1.5,mendTime=6,stopTime=.16,crashTime=1.125;
  let wounded=0,brink=0,fall=0,struck=-10;
  // 命中、破壊、喰らいボムからの経過（実時間の秒）と、弾に押された画面上の向き。
  let blow=9,smash=9,saved=9,push=[0,1],warm=6;
@@ -218,7 +218,7 @@ function createStage(){
   sound('hit');
   if(mobile)navigator.vibrate?.([70,30,130]);
   // 放つ星がなければ、受付の間を置かずに割れる。
-  if(game.breaks&&!wounded&&!frozen)brink=stars()?brinkTime:.13;
+  if(game.breaks&&!wounded&&!frozen)brink=stars()?brinkTime:stopTime+.06;
   else wreck();
  }
  function wreck(){
@@ -336,16 +336,61 @@ function createStage(){
    glint(add(p.pos,[sin(p.seed*5+q*4)*.35*q,.9*q-1.1*q*q,cos(p.seed*7)*.35*q]),.03,[255,150-90*q,40],1-q,0,.6,5);
   }
  }
- // 吹き飛び、きりもみ、墜落。当たり判定の位置は変えず、姿だけを動かす。
+ // 命中で止まり、丸まって転がりながら吹き飛び、前へ飛び続ける箒をつかんでぶら下がる。中破の間はそのまま飛び、回復に合わせてよじ登る。当たり判定の位置は変えず、姿だけを動かす。
+ // ache は体の姿（濃さ、0 吹き飛び→1 ぶら下がり→2 よじ登り、向き、箒が手から離れている度合い）、ink は黒い影の濃さ。
+ const flingX=172,flingY=85,catchAt=.62,climbTime=.72;
+ // ぶら下がりの揺れ。動きは 箒→腕→胴→脚 と順に伝わり、後ろほど遅れて大きく振れる。[行き先, 速さ, 粘り]
+ const sag=Array(8).fill(0),rush=Array(8).fill(0);let way=1;
+ // 吹き飛びの体。胴→頭→腕→脚 の順に遅れて伝わる。[胸, 脚, 腕, 頭]
+ const reel=[0,0,0,0],jerk=[0,0,0,0];
+ // 姿は [胸, 脚, 腕, 頭]、[速さ], 粘り。hit 命中、whip 星を待つ間、tuck 丸まる、open 手足をほどいて柄をつかみにいく。
+ const poses={hit:[[-.5,1.35,1.5,-.7],[48,38,34,30],.5],whip:[[-.6,1.6,1.4,-.8],[15,9,11,13],.38],tuck:[[-.7,1.75,1.3,-.9],[20,15,13,16],.5],open:[[.5,-.2,2.8,.3],[16,14,15,14],.6]};
+ // 体の回転。ゆっくり傾き、割れた瞬間から二回転する。
+ const spun=()=>{
+  const free=max(0,blow-stopTime);
+  if(fall)return TAU*1.25*(free/(crashTime-stopTime))**.8;
+  const lean=1.9*(1-exp(-2.4*free));
+  return brink?lean:lean*smooth(catchAt*.95,.05,smash)+TAU*2*(1-(1-min(1,smash/catchAt))**1.7);
+ };
+ function sway(dt){
+  if(blow<=dt){reel.splice(0,4,.3,.7,1.3,-.1);jerk.fill(0)}
+  if(blow<2){
+   const [goal,speed,damp]=poses[blow<stopTime+.07?'hit':fall?'tuck':brink?'whip':smash<catchAt*.5?'tuck':'open'],n=Math.ceil(dt*240),step=dt/n;
+   for(let j=0;j<n;j++)for(let i=0;i<4;i++){const w=speed[i];jerk[i]+=step*(w*w*(goal[i]-reel[i])-2*damp*w*jerk[i]);reel[i]+=step*jerk[i]}
+  }
+  if(abs(bank)>.15)way=Math.sign(bank);
+  const [nose,,armX,bodyX,,armY,bodyY]=sag,f=clamp(vel[2]/16,-1,1),drop=max(0,-lift),calm=reduceMotion.matches?.4:1;
+  const rule=[[way,9.5,.72],[lift,11,.8],
+   [-.66*bank-.20*nose*(1-abs(bank))+.05*calm*sin(clock*1.7),8.5,.34],[1.06*armX,12,.42],[1.14*bodyX,10,.38],
+   [.20+.14*f+.10*drop-.08*max(0,lift)-.08*abs(bank)+.05*calm*sin(clock*2.3),8,.4],[1.1*armY,12,.45],[1.15*bodyY+.05,10,.4]];
+  // 柄をつかむまでは、飛ばされた向きへ振り切れている。
+  if(!wounded||smash<catchAt){way=push[0]<0?1:-1;const out=-way*calm;sag.splice(0,8,way,0,.75*out,.9*out,1.1*out,.3,.35,.5);rush.fill(0);return}
+  for(let n=Math.ceil(dt*120),step=dt/n;n>0;n--)rule.forEach(([goal,speed,damp],i)=>{rush[i]+=step*(speed*speed*(goal-sag[i])-2*damp*speed*rush[i]);sag[i]+=step*rush[i]});
+ }
  function pose(){
   if(!wounded&&blow>2)return null;
-  const side=push[0]<0?-1:1,back=1-(1-min(1,blow/.3))**3;
-  const hang=fall?1:brink?back:saved<blow?smooth(.1,0,saved):smooth(1.05,.1,smash);
+  const side=push[0]<0?-1:1,won=saved<blow,free=max(0,blow-stopTime),back=1-(1-min(1,free/.24))**3;
+  const loose=brink||fall?1:won?smooth(.1,0,saved):smooth(1.3,.3,smash),hang=back*loose;
   // 星を放つ時は、こちらへ迫りながら一回転して決める。
-  const win=saved<blow?smooth(.75,.1,saved):0,whirl=saved<blow?TAU*smooth(.08,.62,saved):0;
-  const jitter=sin(blow*95)*7*exp(-blow*7)*(1-win),spin=fall||smash<.85&&!brink&&saved>blow?TAU*(1-(1-min(1,smash/.85))**2.4):0;
-  const down=fall?300*(1-fall/crashTime)**2:26*sin(Math.PI*min(1,smash));
-  return {x:push[0]*54*hang+jitter,y:push[1]*30*hang+down,k:1+.75*win,a:side*(whirl+spin+.95*hang)+(wounded?.11*sin(clock*3.1):0)};
+  const win=won?smooth(.75,.1,saved):0,whirl=won?TAU*smooth(.08,.62,saved):0;
+  // left は回復までの残り。0 になる瞬間に、ちょうど箒へ戻る。
+  const alone=!brink&&!won&&!fall,after=smash-catchAt,left=wounded?wounded+safeTime+mendTime-t:0;
+  // 二回転し終えた所を 0 と数え、ぶら下がりへそのままつなぐ。
+  const lap=brink||won?0:TAU*2,fit=sore=>sore?fall?.68:won||!alone?.8:.8+.2*smooth(.26,catchAt,smash):1;
+  const tilt=won?.42*free*smooth(.13,0,saved):0;
+  const still=reduceMotion.matches,shake=still?0:11*max(0,1-blow/stopTime)*(1-win);
+  // 柄をつかんだ反動で、一度深く沈む。
+  const dip=alone&&after>0?20*exp(-after*5)*sin(after*13):0,down=fall?320*(1-fall/crashTime)**2:0;
+  const far=1+.16*free,x=clamp(player.x+push[0]*flingX*far,84,W-84)-player.x,y=clamp(player.y+push[1]*flingY*far,70,H-96)-player.y;
+  const sore=won?min(1,blow/.066)*smooth(.13,0,saved):alone?smooth(0,.55*climbTime,left):wounded?1:min(1,blow/.066);
+  // 箒の向き。奥の敵へ斜めに向かい、動けばその方向へ向く。真後ろから見ると柄が隠れるので、斜めに見せる。
+  const [nose,rise]=sag,ahead=[nose*(.66+.36*abs(bank))*(1-.2*abs(rise)),.66-.41*abs(bank*nose)-.2*abs(rise*nose),.2-.2*abs(bank)+(rise>0?.5-.2*abs(bank):.75)*rise],size=hypot(...ahead);
+  const aim=ahead.map(v=>v/size),grip=13+34*cos(sag[2]);
+  return {x:x*hang+shake*sin(blow*190),y:y*hang+down+dip+shake*cos(blow*167),haul:aim,sway:sag.slice(2,5),trail:sag.slice(5),tail:[-18*sin(sag[2])-40*aim[0],-.5*grip+40*(.96*aim[2]+.28*aim[1])],k:(1+.75*win+(alone?.1+.26*smooth(1.3,catchAt,smash):.36)*sore)/fit(sore),
+   reel:[...reel],toss:[won?0:-side*(spun()-lap),1+.28*min(1,blow/.05)*smooth(stopTime+.18,stopTime+.02,blow),fit(sore)],
+   a:side*(whirl+tilt)+(alone?.05*bank*sore:0),
+   ache:[sore,alone?smooth(.26,catchAt,smash)+smooth(climbTime,.4*climbTime,left):fall&&wounded?smooth(.066,0,blow):0,side,smooth(0,.1,free)],
+   ink:won||still?0:smooth(stopTime+.07,stopTime,blow)};
  }
  function graze(){
   if(ending||age<0||!game.playing)return;
@@ -568,7 +613,7 @@ function createStage(){
  }
  function counter(){if(!game.road&&!ending&&age>0)sky.counter()}
  function simulate(dt){
-  blow+=dt;smash+=dt;saved+=dt;
+  blow+=dt;smash+=dt;saved+=dt;sway(dt);
   if(fall){
    fall-=dt;
    if(fall<=0){finish(false);return}
@@ -837,7 +882,7 @@ function createStage(){
   const still=reduceMotion.matches,mend=game.mend;
   // 色が抜けきるまでが、喰らいボムの受付時間。
   const drain=fall?1:brink?smooth(.05,brinkTime,blow):0;
-  const tone=blow<.05&&!still?[0,1,1.7,1]:brink||fall?[1-drain,1.12-.62*drain,1.15,0]
+  const tone=blow<stopTime&&!still?[0,1,1.7,1]:brink||fall?[1-drain,1.12-.62*drain,1.15,0]
    :saved<.9&&saved<blow?[1+.8*smooth(.9,.1,saved),1+.12*smooth(.8,.05,saved),1,0]
    :wounded?[.38+.62*mend,.84+.16*mend,1,0]:calm.tone;
   const now=game.flare={...calm,tone};

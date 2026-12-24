@@ -2467,9 +2467,11 @@ const rider=(()=>{
  shader(gl.VERTEX_SHADER,`
  layout(location=3) in vec4 joint;
  layout(location=0) in vec3 pos;layout(location=1) in vec3 normal;layout(location=2) in vec2 tag;
- uniform vec4 drive,cloth,spell,misc,hand,wind;uniform float lost;
+ uniform vec4 drive,cloth,spell,misc,hand,wind,ache;uniform vec3 haul,sway,trail,toss;uniform vec4 reel;uniform float lost;
  out vec3 norm;flat out int mat;
  mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+ // 肩から手先 a までの腕の、ひじの位置。w の側へ曲がる。
+ vec3 elbow(vec3 a,vec3 w){float d=length(a),x=clamp((d*d-93.)/(2.*d),4.,14.);vec3 u=a/d;w-=u*dot(u,w);return d>30.9?a*.45:u*x+normalize(w)*sqrt(max(0.,196.-x*x));}
  vec3 turned(vec3 v,float roll,float pitch,float yaw){v.xz=rot(roll)*v.xz;v.yz=rot(pitch)*v.yz;v.xy=rot(yaw)*v.xy;v.yz=rot(.28)*v.yz;return v;}
  vec3 seat(vec3 p,float roll,float pitch,float yaw){vec3 o=vec3(0.,0.,10.);return turned(p+o,roll,pitch,yaw)-vec3(0.,-sin(.28),cos(.28))*10.;}
  void main(){
@@ -2686,13 +2688,124 @@ const rider=(()=>{
    arm.x+=4.*sin(3.14159*k);
    p=mix(p,arm,hand.z*smoothstep(11.,19.,rest.y));
   }
+  // 被弾の姿。ほうきを握った手を起点に、吹き飛び(ache.y=0)→ぶら下がり(1)→よじ登り(2)の骨組みを組み、ache.x の濃さで通常の姿と混ぜる。
+  if(ache.x>0.){
+   float s=ache.z,g=clamp(ache.y,0.,1.),c=clamp(ache.y-1.,0.,1.);
+   #define P3(a,b,d) mix(mix(a,b,g),d,c)
+   // 吹き飛び。奥を向いたまま、胴が先に飛び、頭と手足が遅れてついてくる。
+   // reel は胸、脚、腕、頭の向き(＋で前へ振り上がる。胸と頭は＋で反る)。toss は体の回転、手足の伸び、縮尺。
+   // ache.w は箒が手から離れている度合い。離れた箒は頭の上を前へ飛び続ける。
+   float curl=.5*(reel.x+reel.y),bow=reel.x-curl,flex=clamp(.2+.9*(reel.x-reel.y),.2,1.1)+1.5*ache.w*smoothstep(1.,2.,reel.y),legs=reel.y-curl,far=mix(toss.y,1.,g);
+   // ぶら下がり。箒(haul)を両手で握り、腕→胴→脚の順に遅れてなびく(sway 横、trail 奥行き。x 腕、y 胴、z 脚)。
+   // 頭が大きく腕が短いので、腕は実寸の STRETCH 倍に伸ばし、手が頭の上に見えるようにする。
+   const float STRETCH=1.42;
+   float dangle=g*(1.-c),lean=.47-trail.y,away=-lean-trail.z;
+   float turnTo=mix(mix(s*1.1,.22*haul.x-.30*b,g),s*.85,c),back=P3(curl,lean,-.42),spine=P3(bow,.15,-.18);
+   float drag=(1.-c)*mix(toss.x,sway.y,g),flick=dangle*(sway.z-sway.y);
+   vec3 nose=haul,arm=42.*vec3(sin(sway.x)*cos(trail.x),-sin(trail.x),-cos(sway.x)*cos(trail.x));
+   nose.yz=rot(.28)*nose.yz;arm.yz=rot(.28)*arm.yz;
+   vec3 slide=vec3(s,1.,1.),q=rest,m=normal,hip=vec3(0.,-2.,-10.);
+   #define BODY(a,k) a.yz=rot(spine*(k))*a.yz;a.yz=rot(back)*a.yz;a.xy=rot(turnTo)*a.xy;a.xz=rot(drag)*a.xz;a.yz=rot(.28)*a.yz;
+   vec3 joinA=vec3(-s*(14.-2.*dangle),10.,-4.+4.*dangle)-hip,joinB=vec3(s*(14.-2.*dangle),10.,-4.+4.*dangle)-hip;
+   BODY(joinA,.8) BODY(joinB,.8)
+   #define LIMB(n,o,l,a) vec3 n=toss.y*vec3(o,(l)*sin(a),-(l)*cos(a));n.xy=rot(turnTo)*n.xy;n.xz=rot(drag)*n.xz;n.yz=rot(.28)*n.yz;
+   LIMB(upA,-s*3.,14.,reel.z-.35) LIMB(loA,-s*2.,17.,reel.z-.05) LIMB(upB,s*5.,14.,reel.z+.15) LIMB(loB,s*4.,17.,reel.z+.55)
+   // 握った所から体を吊るす。胸が当たり判定から離れすぎないよう、箒の方が先へ出る。
+   vec3 bar=vec3(-.85*arm.x,0.,13.-.8*arm.z),apart=nose*6.5*s*clamp(haul.x*3.,-1.,1.),hang=bar+arm-.5*(joinA+joinB);
+   vec3 hold=bar-apart,armA=hold-hang-joinA,armB=bar+apart-hang-joinB;
+   vec3 grab=mix(mix(vec3(0.,0.,2.)-.25*(joinA+joinB)+joinA+upA+loA,hold,g),vec3(-9.,2.,2.)*slide,c);
+   vec3 shaft=normalize(mix(mix(vec3(-s*.93,.15,.30),nose,max(g,ache.w)),vec3(-.62,.76,.20)*slide,c));
+   vec3 bendA=STRETCH*elbow(armA/STRETCH,vec3(-s,-.4,-.5)),bendB=STRETCH*elbow(armB/STRETCH,vec3(s,-.4,-.5));
+   vec3 reach=mix(mix(upA,bendA,g),vec3(-7.,1.,-9.)*slide,c),grasp=mix(mix(loA,armA-bendA,g),vec3(-7.,3.,-6.)*slide,c);
+   vec3 fling=mix(mix(upB,bendB,g),vec3(3.,4.,-10.)*slide,c),flail=mix(mix(loB,armB-bendB,g),vec3(-9.,7.,-7.)*slide,c);
+   vec3 root=grab-reach-grasp-joinA;
+   if(id>=18){
+    bool holds=(id==19)==(s>0.);
+    float o=id==18?1.:-1.;
+    vec3 a0=vec3(o*14.5,10.,-4.),a1=vec3(o*11.5,22.,-9.),a2=vec3(id==18?2.:-1.,id==18?37.:31.,-7.);
+    float u=clamp((rest.y-10.)/(a1.y-10.),0.,1.),w=clamp((rest.y-a1.y)/(a2.y-a1.y),0.,1.3);
+    vec3 from=mix(normalize(a1-a0),normalize(a2-a1),smoothstep(-.25,.25,rest.y<a1.y?(u-1.)*.6:w*.6));
+    vec3 upper=holds?reach:fling,lower=holds?grasp:flail;
+    vec3 to=normalize(mix(normalize(upper),normalize(lower),smoothstep(-.25,.25,rest.y<a1.y?(u-1.)*.6:w*.6)));
+    from=normalize(from);
+    vec3 off=rest-(a0+(a1-a0)*u+(a2-a1)*w),ax=cross(from,to);
+    float k=1./(1.+max(dot(from,to),-.92));
+    q=off+cross(ax,off)+cross(ax,cross(ax,off))*k;
+    m=normal+cross(ax,normal)+cross(ax,cross(ax,normal))*k;
+    q+=root+(holds?joinA:joinB)+upper*u+lower*w;
+   }else if(id>=16){
+    q.z+=2.+(55.-q.y)*.245;q.y-=P3(-2.,4.,14.);q.x-=.5;
+    q.yz=rot(P3(-.03,-.03,-.24))*q.yz;
+    vec3 side=normalize(cross(shaft,vec3(0.,0.,1.))),top=cross(side,shaft);
+    q=side*q.x+shaft*q.y+top*q.z;m=side*m.x+shaft*m.y+top*m.z;
+    q+=mix(grab,vec3(0.,0.,40.),ache.w*(1.-g));
+   }else{
+    float bend=0.;
+    if(id<=9){
+     vec3 neck=vec3(0.,11.,12.);
+     // 目をぎゅっと閉じ、口をゆがめる。
+     if(id==6&&mat!=14){
+      q.y+=.5;
+      float ouch=P3(1.,1.,.35),o=q.x<.8?-1.:1.;
+      if(q.z<14.1&&abs(q.x-.8)<2.6)q.z=mix(q.z,12.9-(q.z-12.9)*2.4,ouch);
+      else if(q.z>14.1){float low=16.1+(q.z-16.1)*.17-.34*abs(q.x-.8-o*3.4)+.7;q.z=mix(q.z,low,ouch);}
+     }
+     q-=neck;
+     float nod=P3(reel.w-curl-bow,trail.y-.40,.62),tilt=P3(0.,-.5*sway.y,s*.12),look=mix(mix(-s*.25,-.57*haul.x-.05*b+.08*sin(t*1.3),g),-s*.55,c);
+     if(id==8||id==9||id==7){float w=1.-smoothstep(-6.,12.,q.z);q.y-=w*P3(4.*(reel.x-reel.y),3.+7.*trail.z,2.);q.z+=w*P3(3.,1.,0.);q.x+=dangle*w*9.*sway.z;}
+     q.yz=rot(nod)*q.yz;q.xz=rot(tilt)*q.xz;q.xy=rot(look)*q.xy;
+     m.yz=rot(nod)*m.yz;m.xz=rot(tilt)*m.xz;m.xy=rot(look)*m.xy;
+     q+=neck;bend=1.;
+    }
+    q-=hip;
+    if(id==10)bend=smoothstep(-2.,20.,q.z);
+    if(id==15){
+     float o=rest.x<.81?-1.:1.;
+     bool near=o*s<0.;
+     float thigh=near?P3(legs+.25,away+.34,-.55):P3(legs-.25,away+.08,.35),shin=near?P3(legs+.25-.7*flex,away-.62,-1.75):P3(legs-.25-1.1*flex,away-.24,-.45);
+     // 脚は左右で少しずれて、ゆるく空をかく。
+     float beat=t*4.6+(o>0.?2.2:0.);
+     thigh+=dangle*.13*sin(beat);shin+=dangle*(.18*sin(beat-1.)-.3*trail.z)+(1.-g)*.16*sin(t*7.+o+1.);
+     vec3 j=joint.xyz/128.,seat0=vec3(.81+o*5.,0.,0.);
+     vec3 knee=seat0+vec3(o*P3(3.,1.5,3.),17.*far*sin(thigh),-17.*far*cos(thigh));
+     vec3 low=vec3(o*P3(2.,0.,1.),22.*far*sin(shin),-22.*far*cos(shin));
+     if(joint.w<.5){
+      vec2 along=normalize(mix(normalize(knee.yz-seat0.yz),normalize(low.yz),smoothstep(.68,1.32,j.z)));
+      q=mix(seat0,knee,min(j.z,1.))+low*.28*max(0.,j.z-1.)+vec3(j.x,-along.y*j.y,along.x*j.y);
+      m.yz=rot(thigh)*m.yz;
+     }else if(joint.w<1.5){
+      vec2 along=normalize(low.yz);
+      j.xy*=1.-.79*smoothstep(.40,.83,j.z);
+      q=knee+low*(j.z*1.015-.015)+vec3(j.x,-along.y*j.y,along.x*j.y);
+      m.yz=rot(shin+.97)*m.yz;
+     }else{
+      float boot=shin+mix(-.30,.94,smoothstep(-3.,3.,j.z+.35*j.y));
+      j.yz=rot(boot)*j.yz;q=knee+low*.91+j;m.yz=rot(boot)*m.yz;
+     }
+    }else if(id>=11){
+     // 裾は腿に沿って広がり、風をはらむ。
+     float w=smoothstep(2.,24.,-q.z),front=smoothstep(-9.,9.,q.y),a=w*mix(P3(legs-.12,away+.06,-.55),P3(legs+.30,away+.26,.10),front);
+     q.yz=rot(a)*q.yz;m.yz=rot(a)*m.yz;
+     q.x*=1.+w*P3(.16,-.12,0.);
+     q.y+=w*2.4*sin(t*8.+rest.x*.12);q.xz=rot(flick*w)*q.xz;
+    }
+    if(id==15){q.xz=rot(flick)*q.xz;m.xz=rot(flick)*m.xz;}
+    BODY(q,bend) BODY(m,bend)
+    q+=root;
+    // 帽子は一拍おくれて頭から浮く。
+    if(id<=4){float up=P3(1.,.2,0.);q+=up*vec3(-s*5.,0.,7.);}
+   }
+   q*=1.02;q.x+=s*P3(0.,0.,-3.);
+   p=mix(p,q,ache.x);v=normalize(mix(v,m,ache.x)+vec3(0.,-1e-4,0.));
+  }
   // 中破すると帽子（部品1〜4）が飛んでいき、復帰で戻ってくる。
   if(id>=1&&id<=4)p.xz=vec2(4.,62.)+rot(-5.*lost)*(p.xz-vec2(4.,62.))*(1.-lost)+lost*vec2(74.,16.);
+  if(ache.x>0.)p*=toss.z;
   norm=v;
   gl_Position=vec4(p.x/96.,p.z/96.,p.y/160.,1.);
  }`);
  shader(gl.FRAGMENT_SHADER,`
- in vec3 norm;flat in int mat;uniform sampler2D palette;uniform vec4 spell,lit;out vec4 color;
+ in vec3 norm;flat in int mat;uniform sampler2D palette;uniform vec4 spell,lit;uniform float ink;out vec4 color;
  vec3 col(int i){return texelFetch(palette,ivec2(i,mat),0).rgb;}
  void main(){
   vec3 n=normalize(norm);if(n.y>0.)n=-n;
@@ -2704,6 +2817,8 @@ const rider=(()=>{
   vec3 iridescence=.66+.34*cos(vec3(0.,2.1,4.2)+gl_FragCoord.y*.12);
   c+=spell.y*(.16*max(0.,n.x)+edge*.53)*iridescence;
   c=1.-(1.-min(c,1.))*exp(-lit.rgb*lit.a*(.06+.24*l+1.1*edge));
+  // 命中の瞬間は黒い影になる。
+  c=mix(c,mix(vec3(.02,0.,.03),vec3(1.,.16,.24),smoothstep(.72,1.,edge)),ink);
   color=vec4(c,1.);
  }`);
  gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -2724,7 +2839,7 @@ const rider=(()=>{
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,5,colors.length,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(colors.flatMap(row=>row.split(' ').flatMap(s=>[...s.match(/../g).map(x=>parseInt(x,16)),255]))));
  gl.enable(gl.DEPTH_TEST);
- const u=['drive','cloth','spell','misc','hand','wind'].map(k=>gl.getUniformLocation(program,k)),lostAt=gl.getUniformLocation(program,'lost'),litAt=gl.getUniformLocation(program,'lit');
+ const u=['drive','cloth','spell','misc','hand','wind'].map(k=>gl.getUniformLocation(program,k)),lostAt=gl.getUniformLocation(program,'lost'),litAt=gl.getUniformLocation(program,'lit'),acheAt=gl.getUniformLocation(program,'ache'),inkAt=gl.getUniformLocation(program,'ink'),hangAt=['haul','sway','trail','toss','reel'].map(k=>gl.getUniformLocation(program,k));
  let last=-1,wasTitle=false,lost=0;
  const q=new Float32Array(7),rate=new Float32Array(7);
  function draw(g,x,y,size,title){
@@ -2732,6 +2847,7 @@ const rider=(()=>{
   last=clock;wasTitle=title;
   const bare=!title&&stage?.broken?1:0;
   lost=reset?bare:lost+(bare-lost)*(1-Math.exp(-dt*4.6));gl.uniform1f(lostAt,lost);gl.uniform4fv(litAt,!title&&stage?.flare?.lit||calm.lit);
+  const sore=title?null:stage?.pose;gl.uniform4fv(acheAt,sore?.ache||calm.lit);gl.uniform1f(inkAt,sore?.ink||0);if(sore)['haul','sway','trail','toss','reel'].forEach((k,i)=>gl[i<4?'uniform3fv':'uniform4fv'](hangAt[i],sore[k]));
   const rush=!title&&blazing(),age=t-beamAt,after=age-beamEnd;
   const live=!title&&age>=0&&after<0;
   const gathering=!title&&!!hold,fill=gathering?chargeFraction():0;
@@ -2802,9 +2918,12 @@ function pilot(){
  const x=player.x,y=player.y,pose=stage?.pose;
  if(pose){ctx.save();ctx.translate(x+pose.x,y+pose.y);ctx.rotate(pose.a);ctx.scale(pose.k,pose.k);ctx.translate(-x,-y)}
  ctx.save();ctx.translate(x,y);ctx.rotate(bank*.09-lift*.06);
+ // ぶら下がっている間は、光の粒も穂先から、箒の後ろへ噴き出す。のけぞっている間は出さない。
+ const [sore,step]=pose?.ache??[0,0],hung=sore*min(1,step),jet=pose?.haul;
+ if(hung){ctx.translate(pose.tail[0]*hung,pose.tail[1]*hung);ctx.rotate(Math.atan2(jet[0],.96*jet[2]+.28*jet[1])*hung);ctx.translate(-6*hung,-18*hung)}
  for(let j=0;j<22;j++){
   const q=fract(j*.618+clock*1.8);
-  ctx.globalAlpha=.86*(1-q);
+  ctx.globalAlpha=.86*(1-q)*(1-sore+hung);
   // 中破中は星がくすみ、復帰が近づくほど一粒ずつ灯る。
   ctx.fillStyle=j/22>=(stage?.mend??1)?'#76708f':j%3?'#9cf5ff':'#ffd890';
   ctx.fillRect(6-(13+q*52)*bank+sin(j*17+clock*5)*q*11,18+q*(55+14*lift),2,3+6*(1-q));
@@ -2827,7 +2946,7 @@ function pilot(){
   ctx.fillStyle=ctx.shadowColor;ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.fill();
   ctx.fillStyle='#fffee6';ctx.beginPath();ctx.arc(cx,cy,r*.56,0,TAU);ctx.fill();ctx.restore();
  }
- if(pose&&hypot(pose.x,pose.y)>9)return;
+ if(pose&&(pose.ink||hypot(pose.x,pose.y)>9))return;
  ctx.fillStyle='#deffff';ctx.beginPath();ctx.arc(x,y,3.7,0,TAU);ctx.fill();
 }
 let draw,last,shownPhase=-1;
