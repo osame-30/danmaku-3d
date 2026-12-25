@@ -1108,6 +1108,8 @@ function beamRadiusAt(d,power){
  const u=max(0,1-d/(beamRise*power));
  return shotRadius*power*sqrt(1-u*u);
 }
+// 敵とボスへの威力の割合。見た目の太さの内側は1、その外側は2倍の太さまで半分。描画と弾消しは beamRadiusAt のまま。
+const beamForce=(d,off,power)=>{const r=beamRadiusAt(d,power);return off<r+1?1:off<2*r+1?.5:0};
 // The previous beam emitted for 1.75 seconds, starting just after ignition.
 const starLifeScale=1.4,scatterStart=.075,scatterEnd=scatterStart+1.75*1.4;
 let nextBurst=0;
@@ -1252,8 +1254,8 @@ function contact(){
  brace=0;
  if(beam&&beamPower()){
   const delta=add(origin,beam.from,-1),d=scalar(delta,beam.axis);
-  if(d>0&&d<125*smooth(0,.29,t-beamAt)&&length3(add(delta,beam.axis,-d))<beamRadiusAt(d,beamPower())+1)
-   brace=beamPower();
+  if(d>0&&d<125*smooth(0,.29,t-beamAt))
+   brace=beamPower()*beamForce(d,length3(add(delta,beam.axis,-d)),beamPower());
  }
  if(t<nextSpark)return;
  if(brace){

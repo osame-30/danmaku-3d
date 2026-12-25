@@ -41,6 +41,22 @@ function createStage(){
  const sky=nightSky(game),music=nightMusic(),foes=[];
  let mode='title',section=route[0],index=0,entered=0,activeAt=0,elapsed=0,ending=0;
  let panX=0,panY=0,focusAt=-1;
+ // マスパの照射中は、敵を倒しても次の敵へ飛びつかない。狙いの点は、自分が飛んだ方へゆっくり振れる。
+ // drift は狙いの点が動く速さ（自機から見た角度、ラジアン毎秒）。最高は sweepTop。
+ const sweepTop=.21;
+ let drift=[0,0,0];
+ const held=()=>beamPower()>0&&locked&&!blazing();
+ function carry(dt){
+  if(!held()){drift=[0,0,0];return}
+  if(!dt)return;
+  const p=add(origin,P),d=add(focus.pos,p,-1),r=length3(d),n=unit(d),flat=v=>add(v,n,-scalar(v,n));
+  // 追っていた敵の勢いを引き継いでから、飛んだ方へ曲がる。
+  if(focus.hp>0){drift=mul(flat(add(focus.pos,focus.prev,-1)),1/(dt*r));return}
+  let want=mul(flat(add(mul(U,vel[0]),V,vel[1])),.021);
+  if(length3(want)>sweepTop)want=mul(unit(want),sweepTop);
+  drift=mix(drift,want,1-exp(-dt*2.5));
+  focus.pos=clampLake(add(p,unit(add(n,drift,dt)),max(6.3,r)));
+ }
  let focus=null,groupStart=0,groupEnd=0,groupBasis=null;
  // 中破: 被弾で射撃と高速飛行を失う。生き延びれば戻り、その前にもう一度当たると終わり。
  // brink は喰らいボムを受け付ける残り時間（実時間の秒）。その間は世界がゆっくり進む。
@@ -448,14 +464,14 @@ function createStage(){
   if(brace&&!game.road)hit(dt*brace*(33+42*(shotRadius/beamRadius-1)));
   if(game.road&&beamPower()&&beam)for(const f of foes){
    const v=add(f.pos,beam.from,-1),z=scalar(v,beam.axis);
-   if(z>0&&z<125*smooth(0,.29,t-beamAt)&&length3(add(v,beam.axis,-z))<beamRadiusAt(z,beamPower())+1)
-    hit(dt*beamPower()*58,f);
+   const force=z>0&&z<125*smooth(0,.29,t-beamAt)?beamForce(z,length3(add(v,beam.axis,-z)),beamPower()):0;
+   if(force)hit(dt*beamPower()*58*force,f);
   }
  }
  function startGroup(k,at){
   const n=game.second?[4,5,4,5][k]:[3,4,4,5][k];
   for(const f of foes)if(f.hp>0)sky.burst(f.pos,f.color,.55,12);
-  foes.length=0;focus=null;game.group=k;groupStart=at;groupEnd=at+section.duration/4;
+  foes.length=0;focus=held()?{pos:origin,hp:0}:null;game.group=k;groupStart=at;groupEnd=at+section.duration/4;
   const dir=unit([N[0],clamp(N[1],-.3,.3),N[2]]);
   const u=unit(cross(Y,dir));
   groupBasis={dir,u,v:cross(dir,u),start:add(origin,P)};
@@ -465,7 +481,7 @@ function createStage(){
    f.pos=f.prev=formation(f,0);
    foes.push(f);
   }
-  pickTarget();
+  if(!focus)pickTarget();
  }
  function pickTarget(){
   const p=add(origin,P);
@@ -527,6 +543,7 @@ function createStage(){
  }
  function roadMove(dt){
   if(!focus)return origin;
+  carry(dt);
   const a=age-groupStart;
   for(const f of foes){
    f.prev=f.pos;if(f.hp>0)f.pos=formation(f,a);
@@ -651,7 +668,10 @@ function createStage(){
    }else blazeHit(section,previous,P,origin);
    attacks(dt);
    if(game.road){
-    if(focus&&focus.hp<=0)pickTarget();
+    if(focus&&focus.hp<=0){
+     if(!held())pickTarget();
+     else if(!foes.some(f=>f.hp>0))groupEnd=min(groupEnd,age+.84);
+    }
     if(age>=groupEnd&&game.group<3)startGroup(game.group+1,age);
     for(const f of foes){
      if(f.hp>0&&age>=f.next&&age<groupEnd-.6){
